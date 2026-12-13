@@ -47,6 +47,8 @@ public sealed record Settings(
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
             path.StartsWith("//", StringComparison.Ordinal) || Contains(publicFolder, Path.GetFullPath(path)))
             throw new InvalidDataException("Use a local settings file outside the web root.");
+        // The attributes of a missing file read as every flag at once, a link included.
+        if (!File.Exists(path)) throw new InvalidDataException("Settings file not found.");
         for (FileSystemInfo? item = new FileInfo(path); item != null;
              item = item is FileInfo file ? file.Directory : ((DirectoryInfo)item).Parent)
             if (item.Attributes.HasFlag(FileAttributes.ReparsePoint))

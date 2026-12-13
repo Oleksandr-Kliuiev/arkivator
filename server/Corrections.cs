@@ -85,11 +85,15 @@ public sealed partial class Archive
                 catalog.CheckedPath(actor, r.Project, r.Phase, move.SourcePath);
                 catalog.CheckedPath(actor, r.Project, request.To, move.TargetPath);
                 if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint)) throw ArchiveProblem.Review();
-                File.Move(source, target, overwrite: false);
+                await Patiently("move", id, () =>
+                {
+                    File.Move(source, target, overwrite: false);
+                    return Task.CompletedTask;
+                }, () => EntryExists(source) && !EntryExists(target));
             }
             catch (Exception e) when (e is ArchiveProblem or IOException or UnauthorizedAccessException)
             {
-                log.LogWarning("Rename unconfirmed for move {Id}", id);
+                log.LogWarning("Rename unconfirmed for move {Id}: {Cause}", id, Fault.Describe(e));
             }
             return VisibleMove(actor, await ReconcileMove(move));
         }
@@ -132,13 +136,14 @@ public sealed partial class Archive
             var target = catalog.CheckedPath(move.Actor, move.Project, move.TargetPhase, move.TargetPath);
             var atSource = EntryExists(source);
             if (atSource == EntryExists(target)) throw ArchiveProblem.Review();
-            await CheckFile(move.Actor, atSource ? r : r with { Phase = move.TargetPhase, Relative = move.TargetPath });
+            var moved = atSource ? r : r with { Phase = move.TargetPhase, Relative = move.TargetPath };
+            await Patiently("check", move.Id, () => CheckFile(move.Actor, moved));
             if (EntryExists(atSource ? target : source)) throw ArchiveProblem.Review();
             state = atSource ? "aborted" : "moved";
         }
         catch (Exception ex) when (ex is ArchiveProblem or IOException or UnauthorizedAccessException)
         {
-            log.LogWarning("Manual review required for move {Id}", move.Id);
+            log.LogWarning("Manual review required for move {Id}: {Cause}", move.Id, Fault.Describe(ex));
         }
         ledger.FinishMove(move, state);
         return move with { State = state };

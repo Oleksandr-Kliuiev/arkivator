@@ -9,7 +9,7 @@ internal sealed class BackupLedger(BackupReport report)
     readonly Dictionary<Guid, Receipt> receipts = [];
     readonly Dictionary<(string Project, string Digest), Receipt> files = [];
     readonly HashSet<Guid> confirmed = [];
-    readonly HashSet<Guid> receiving = [], pendingUpload = [];
+    readonly HashSet<Guid> receiving = [], pendingUpload = [], reviewed = [];
     readonly Dictionary<Guid, (string Phase, Guid Revision)> location = [];
     readonly Queue<ArchiveMove> planned = [];
     readonly Dictionary<Guid, ArchiveMove> moving = [];
@@ -107,13 +107,19 @@ internal sealed class BackupLedger(BackupReport report)
     bool Event(Guid id, Guid actor, string project, string phase, string outcome)
     {
         if (!receipts.TryGetValue(id, out var r) || project != r.Project || Folder(phase) == null) return false;
-        if (outcome is "receiving" or "pending" or "failed")
+        if (outcome is "receiving" or "pending" or "review" or "failed" or "released")
         {
             if (actor != r.Actor || phase != r.Requested || confirmed.Contains(id)) return false;
             if (outcome == "receiving") return receiving.Add(id);
             if (!receiving.Contains(id)) return false;
             if (outcome == "pending") return pendingUpload.Add(id);
-            return r.State == outcome && !pendingUpload.Contains(id) && confirmed.Add(id);
+            // A reserved name may wait for review before the folder settles it either way.
+            if (outcome == "review") return pendingUpload.Contains(id) && reviewed.Add(id);
+            // Only IT gives a name up, and only one that waited for review. A name that was
+            // never created ends as a failed upload: its file must not exist, and a file
+            // left on a released name is reported as untracked by the folder scan.
+            if (outcome == "released" && !reviewed.Contains(id)) return false;
+            return r.State == "failed" && confirmed.Add(id);
         }
         if (!files.TryGetValue((project, r.Digest), out var file)) return false;
         if (outcome == "ready")

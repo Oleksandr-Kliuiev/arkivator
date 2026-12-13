@@ -53,8 +53,13 @@ public static class Endpoints
                     IOException or SqliteException or InvalidDataException or UnauthorizedAccessException => (503, "storage"),
                     _ => (500, "unavailable")
                 };
+                // A mapped path holds at most an operation ID, the one the employee reports to IT.
                 if (status >= 500)
-                    app.Logger.LogError("Archive request {Trace}: {Error}", ctx.TraceIdentifier, ex.GetType().Name);
+                {
+                    var path = req.Path.Value ?? "";
+                    app.Logger.LogError("Archive request {Trace} {Method} {Path} -> {Status} {Code}: {Error}",
+                        ctx.TraceIdentifier, req.Method, path[..Math.Min(path.Length, 80)], status, code, Fault.Describe(ex));
+                }
                 ctx.Response.StatusCode = status;
                 await ctx.Response.WriteAsJsonAsync(new { code });
             }

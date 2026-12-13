@@ -91,6 +91,11 @@ public sealed partial class Ledger : IDisposable
     private List<Receipt> Find(string filter, params (string, object)[] args)
     {
         using var db = Open();
+        return Find(db, filter, args);
+    }
+
+    static List<Receipt> Find(SqliteConnection db, string filter, params (string, object)[] args)
+    {
         using var cmd = Sql(db, "SELECT id,actor,project,requested,phase,mail_key,digest,relative,state FROM operations WHERE " + filter, args);
         using var row = cmd.ExecuteReader();
         var result = new List<Receipt>();
@@ -108,6 +113,7 @@ public sealed partial class Ledger : IDisposable
 
     public List<Receipt> Pending() => Find("state='pending'");
     public List<Receipt> Receiving() => Find("state='receiving'");
+    public List<Receipt> InReview() => Find("state='review'");
 
     // Order by confirmation, including a duplicate verified in its original phase.
     // Apply the five-project limit only after the catalog has rechecked access.
@@ -135,7 +141,11 @@ public sealed partial class Ledger : IDisposable
     internal void Reserve(Receipt r, Part part) => Record(r, true, part, null);
     internal void Confirm(Receipt r, Guid partId) => Record(r, false, null, partId);
 
-    void Record(Receipt r, bool insert, Part? track, Guid? finished)
+    // IT gave up a reserved name from the local console. The receipt ends like a failed
+    // upload, and the trail keeps who decided: the service never writes this outcome.
+    internal void Release(Receipt r) => Record(r, false, null, null, "released");
+
+    void Record(Receipt r, bool insert, Part? track, Guid? finished, string? outcome = null)
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
@@ -152,7 +162,8 @@ public sealed partial class Ledger : IDisposable
         if (cmd.ExecuteNonQuery() != 1) throw ArchiveProblem.Review();
         using var audit = Sql(db, """
             INSERT INTO audit(operation,actor,project,phase,outcome) VALUES(@id,@actor,@project,@phase,@state)
-            """, ("id", r.Id), ("actor", r.Actor), ("project", r.Project), ("phase", r.Phase), ("state", r.State));
+            """, ("id", r.Id), ("actor", r.Actor), ("project", r.Project), ("phase", r.Phase),
+            ("state", outcome ?? r.State));
         audit.Transaction = tx;
         audit.ExecuteNonQuery();
         if (track != null) AddPart(db, tx, track);

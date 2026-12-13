@@ -26,24 +26,50 @@ public sealed partial class Archive
             {
                 if (existing.Actor != actor) throw ArchiveProblem.Missing();
                 if (existing.Project != code || existing.Requested != check.Phase) throw ArchiveProblem.Conflict();
+                existing = await Settled(existing);
                 EnsureComplete(existing);
-                if (existing.Digest != digest) throw ArchiveProblem.Conflict();
+                if (existing.Digest != digest)
+                {
+                    // Hashes cannot show whether this is the export that was accepted as a
+                    // duplicate of another copy. Ask for the bytes.
+                    if (existing.State == "duplicate" && existing.Key == key) return null;
+                    throw ArchiveProblem.Conflict();
+                }
                 return await Verified(actor, existing);
             }
 
-            var prior = ledger.Match(code, key, digest);
-            if (prior == null) return null;
-            return await ConfirmDuplicate(actor, id, check.Phase, digest, prior, insert: true);
+            // The same Message-ID with other bytes may be another mailbox's copy of the
+            // archived message. Only the upload itself can be compared with it.
+            var prior = await Original(code, key, digest);
+            if (prior == null || prior.Digest != digest) return null;
+            return await ConfirmDuplicate(actor, id, check.Phase, prior, insert: true);
         }
         finally { commit.Release(); }
     }
 
-    async Task<Outcome> ConfirmDuplicate(Guid actor, Guid id, string phase, string digest, Receipt prior, bool insert)
+    // `otherExport` is an upload with the Message-ID of `prior` but other bytes.
+    async Task<Outcome> ConfirmDuplicate(Guid actor, Guid id, string phase, Receipt prior, bool insert,
+        string? otherExport = null, CancellationToken ct = default)
     {
         if (!settings.Allows(actor, prior.Project, prior.Phase)) throw ArchiveProblem.Missing();
-        if (prior.Digest != digest) throw ArchiveProblem.Conflict();
         var verified = await Verified(actor, prior);
+        if (otherExport != null)
+        {
+            if (!await SameMessage(actor, prior, otherExport, ct)) throw ArchiveProblem.Conflict();
+            log.LogInformation("Archive {Id} is another export of {Prior}", id, prior.Id);
+        }
         ledger.Record(prior with { Id = id, Actor = actor, Requested = phase, State = "duplicate" }, insert);
         return verified with { Id = id, State = "duplicate" };
+    }
+
+    // Two mailboxes hold one message with different delivery headers. The archived file
+    // already is that message when everything else is identical.
+    async Task<bool> SameMessage(Guid actor, Receipt archived, string upload, CancellationToken ct)
+    {
+        var path = catalog.CheckedPath(actor, archived.Project, archived.Phase, archived.Relative);
+        await using var stored = File.OpenRead(path);
+        await using var received = File.OpenRead(upload);
+        var identity = await MessageFile.IdentityAsync(stored, ct);
+        return identity != null && identity == await MessageFile.IdentityAsync(received, ct);
     }
 }

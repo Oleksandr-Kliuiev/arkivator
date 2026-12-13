@@ -127,7 +127,11 @@ public sealed class ReliabilityTests : Fixture
         Assert.Throws<InvalidDataException>(() => Settings.Load(shared));
         var link = Path.Combine(Root, "linked.json");
         File.CreateSymbolicLink(link, file);
-        Assert.Throws<InvalidDataException>(() => Settings.Load(link));
+        Assert.Equal("Linked settings files are not supported.",
+            Assert.Throws<InvalidDataException>(() => Settings.Load(link)).Message);
+        // A wrong path is the usual first mistake and must not read as a link problem.
+        Assert.Equal("Settings file not found.",
+            Assert.Throws<InvalidDataException>(() => Settings.Load(Path.Combine(Root, "absent.json"))).Message);
     }
 
     [Fact]

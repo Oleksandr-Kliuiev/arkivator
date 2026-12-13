@@ -88,6 +88,25 @@ public sealed partial class ProjectCatalog(Settings settings)
         return Path.Combine(folder, path[2]);
     }
 
+    // Reconciling a reserved name must not depend on the employee still having access
+    // or on the project resolving for them: only the recorded folder says what became
+    // of the file. The result settles a ledger state and is never returned to a client.
+    internal string CheckedArchived(Receipt receipt)
+    {
+        var path = receipt.Relative.Split(Path.DirectorySeparatorChar);
+        var phase = Phases.SingleOrDefault(p => p.Id == receipt.Phase);
+        if (path.Length != 3 || phase == null || phase.Name != path[1] ||
+            DirectoryCode(path[0]) != receipt.Project || !path[2].EndsWith(".eml", StringComparison.Ordinal) ||
+            path[0].IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            path[2].IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw ArchiveProblem.Review();
+        var projectDir = Path.Combine(settings.ProjectRoot, path[0]);
+        var folder = Path.Combine(projectDir, phase.Name);
+        if (!IsDirectory(settings.ProjectRoot) || !IsDirectory(projectDir) || !IsDirectory(folder))
+            throw ArchiveProblem.Review();
+        return Path.Combine(folder, path[2]);
+    }
+
     // Never use a path from the request or ledger directly to read files.
     public string CheckedPath(Guid actor, string project, string phase, string relative)
     {

@@ -1,8 +1,15 @@
 using Arkiver;
 using System.Security.Cryptography.X509Certificates;
 
-if (args.Length != 2 || args[0] is not ("--config" or "--check" or "--diagnose" or "--validate-settings") || !Path.IsPathFullyQualified(args[1]))
-    throw new InvalidOperationException("Usage: Arkiver --config|--check|--diagnose|--validate-settings <absolute JSON file>");
+const string usage = "Usage: Arkiver --config|--check|--diagnose|--validate-settings|--review <absolute JSON file>" +
+    " or Arkiver --release <absolute JSON file> <operation ID>";
+if (args.Length != (args is ["--release", ..] ? 3 : 2) || !Path.IsPathFullyQualified(args[1]) ||
+    args[0] is not ("--config" or "--check" or "--diagnose" or "--validate-settings" or "--review" or "--release"))
+    throw new InvalidOperationException(usage);
+// Our own validation texts and JSON positions name no file or person. Other messages can.
+static string Reason(Exception e) =>
+    e is InvalidDataException or System.Text.Json.JsonException ? e.Message : e.GetType().Name;
+
 static X509Certificate2? Certificate(Settings settings)
 {
     var host = new Uri(settings.Origin).Host;
@@ -51,6 +58,44 @@ if (args[0] is "--diagnose" or "--validate-settings")
         ArgumentException or System.Text.Json.JsonException)
     {
         Console.Error.WriteLine("Cannot read configuration or validate local directories.");
+        Console.Error.WriteLine(Reason(e));
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
+if (args[0] is "--review" or "--release")
+{
+    try
+    {
+        var config = Settings.Load(args[1]);
+        if (args[0] == "--review")
+        {
+            // Exit code 2 while anything still waits for a person.
+            var open = await LocalReview.Read(config);
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(open));
+            Environment.ExitCode = open.Operations.Length + open.Moves.Length == 0 ? 0 : 2;
+            return;
+        }
+        if (!Guid.TryParseExact(args[2], "D", out var operation))
+            throw new InvalidDataException("Give the operation ID from the review list.");
+        ReleaseResult result;
+        try { result = await LocalReview.Release(config, operation); }
+        catch (IOException)
+        {
+            Console.Error.WriteLine("Stop the service first: the ledger has one owner.");
+            Environment.ExitCode = 1;
+            return;
+        }
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
+        // "failed": the message can be archived again. "ready": the file was confirmed after all.
+        Environment.ExitCode = result.State is "failed" or "ready" ? 0 : 2;
+    }
+    catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or
+        ArgumentException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+    {
+        Console.Error.WriteLine("Cannot read configuration or the ledger.");
+        Console.Error.WriteLine(Reason(e));
         Environment.ExitCode = 1;
     }
     return;

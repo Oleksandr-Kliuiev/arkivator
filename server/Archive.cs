@@ -43,15 +43,20 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
                 if (attempt == null)
                 {
                     if (replay == null) throw ArchiveProblem.Review();
+                    // Another export accepted as a duplicate keeps the digest of the archived file.
+                    var otherBytes = replay.Digest != mail.Digest;
                     if (replay.Actor != actor || replay.Project != code || replay.Requested != phase ||
-                        replay.Key != mail.Key || replay.Digest != mail.Digest)
+                        replay.Key != mail.Key || (otherBytes && replay.State != "duplicate"))
                         throw ArchiveProblem.Conflict();
-                    return await Verified(actor, replay);
+                    var known = await Verified(actor, replay);
+                    if (otherBytes && !await SameMessage(actor, replay, temp, ct)) throw ArchiveProblem.Conflict();
+                    return known;
                 }
-                var prior = ledger.Match(code, mail.Key, mail.Digest);
+                var prior = await Original(code, mail.Key, mail.Digest);
                 if (prior != null)
                 {
-                    return await ConfirmDuplicate(actor, id, phase, mail.Digest, prior, insert: false);
+                    return await ConfirmDuplicate(actor, id, phase, prior, insert: false,
+                        prior.Digest == mail.Digest ? null : temp, ct);
                 }
                 var final = Path.Combine(directory, mail.Name);
                 var entry = new Receipt(id, actor, code, phase, phase, mail.Key, mail.Digest,
@@ -60,15 +65,20 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
                 try
                 {
                     catalog.CheckedPath(actor, code, phase, entry.Relative);
-                    File.Move(temp, final, overwrite: false);
-                    await CheckFile(actor, entry);
+                    await Patiently("rename", id, () =>
+                    {
+                        File.Move(temp, final, overwrite: false);
+                        return Task.CompletedTask;
+                    }, () => EntryExists(temp) && !EntryExists(final));
+                    await Patiently("check", id, () => CheckFile(actor, entry));
                     ledger.Confirm(entry with { State = "ready" }, part.Id);
                     partHandled = true;
                     return Confirmed(actor, entry with { State = "ready" });
                 }
-                catch
+                catch (Exception e)
                 {
-                    await RecoverOne(entry);
+                    // This request still fails. A status check returns what the folder showed.
+                    await Reconcile(entry, e);
                     throw;
                 }
             }
@@ -83,8 +93,8 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
                 Cleanup(part);
                 partHandled = true;
             }
-            // A reserved final filename must be reconciled separately. Only an unfinished
-            // upload (no rename attempted) is safe to mark as failed.
+            // A reserved final filename was reconciled above. Here only an unfinished
+            // upload (no rename attempted) is marked as failed.
             if (attempt != null && ledger.Get(id)?.State == "receiving")
                 ledger.Record(attempt with { State = "failed" }, false);
             throw;
@@ -111,7 +121,7 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
             {
                 if (existing.Actor != actor) throw ArchiveProblem.Missing();
                 if (existing.Project != code || existing.Requested != phase) throw ArchiveProblem.Conflict();
-                EnsureComplete(existing);
+                EnsureComplete(await Settled(existing));
                 ledger.Track(part);
                 return null; // Existing success. Verify the bytes on a replay.
             }
@@ -136,7 +146,7 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
         {
             var receipt = ledger.Get(id);
             if (receipt == null || receipt.Actor != actor) throw ArchiveProblem.Missing();
-            return await Verified(actor, receipt);
+            return await Verified(actor, await Settled(receipt));
         }
         finally { commit.Release(); }
     }
@@ -165,12 +175,54 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
     {
         var path = catalog.CheckedPath(actor, r.Project, r.Phase, r.Relative);
         if (!path.EndsWith(".eml", StringComparison.Ordinal) || !File.Exists(path) ||
-            File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            !await Intact(path, r.Digest, settings.MaxBytes))
             throw ArchiveProblem.Review();
+    }
+
+    static async Task<bool> Intact(string path, string digest, long limit)
+    {
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return false;
         await using var stream = File.OpenRead(path);
-        if (stream.Length > settings.MaxBytes ||
-            Convert.ToHexString(await SHA256.HashDataAsync(stream)) != r.Digest)
-            throw ArchiveProblem.Review();
+        return stream.Length <= limit && Convert.ToHexString(await SHA256.HashDataAsync(stream)) == digest;
+    }
+
+    // What the folder shows on a reserved name. "absent": never created. "intact": a file
+    // with the recorded digest. "changed": other content. Shared with the console listing.
+    internal static async Task<string> Examine(ProjectCatalog catalog, Receipt receipt, long limit)
+    {
+        var path = catalog.CheckedArchived(receipt);
+        if (!EntryExists(path)) return "absent";
+        return await Intact(path, receipt.Digest, limit) ? "intact" : "changed";
+    }
+
+    // Antivirus and indexers open a new file for a moment. Retry sharing and access
+    // errors for about a second before deciding. The commit lock is held meanwhile.
+    static readonly int[] Pauses = [50, 150, 300, 500];
+
+    async Task Patiently(string step, Guid id, Func<Task> action, Func<bool>? worthIt = null)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await action();
+                return;
+            }
+            catch (Exception e) when (attempt < Pauses.Length && Transient(e) && (worthIt == null || Holds(worthIt)))
+            {
+                log.LogWarning("Retrying {Step} for {Id}: {Cause}", step, id, Fault.Describe(e));
+                await Task.Delay(Pauses[attempt]);
+            }
+        }
+    }
+
+    static bool Transient(Exception e) => e is IOException or UnauthorizedAccessException &&
+        e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or DriveNotFoundException);
+
+    static bool Holds(Func<bool> condition)
+    {
+        try { return condition(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     public async Task Recover()
@@ -178,20 +230,63 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
         foreach (var move in ledger.PendingMoves()) await ReconcileMove(move);
         foreach (var receipt in ledger.Receiving())
             ledger.Record(receipt with { State = "failed" }, false);
-        foreach (var receipt in ledger.Pending()) await RecoverOne(receipt);
+        foreach (var receipt in ledger.Pending().Concat(ledger.InReview())) await Reconcile(receipt);
         foreach (var part in ledger.Unfinished()) Cleanup(part);
     }
 
-    async Task RecoverOne(Receipt receipt)
+    // Once a name is reserved, only the folder can say what became of it. A name that was
+    // never created is a failed upload and may be sent again. A file with the recorded
+    // digest is archived. Anything else on that name needs a person.
+    async Task<Receipt> Reconcile(Receipt receipt, Exception? cause = null)
     {
-        var state = "ready";
-        try { await CheckFile(receipt.Actor, receipt); }
-        catch (Exception ex) when (ex is ArchiveProblem or IOException or UnauthorizedAccessException)
+        var (state, finding) = ("review", "unverified");
+        try
         {
-            state = "review";
-            log.LogWarning("Manual review required for {Id}", receipt.Id);
+            await Patiently("check", receipt.Id, async () =>
+                finding = await Examine(catalog, receipt, settings.MaxBytes));
+            state = finding switch { "absent" => "failed", "intact" => "ready", _ => "review" };
         }
-        ledger.Record(receipt with { State = state }, false);
+        catch (Exception e) when (e is ArchiveProblem or IOException or UnauthorizedAccessException)
+        {
+            finding = Fault.Describe(e);
+        }
+        if (state == receipt.State && cause == null) return receipt;
+        // A failed upload names no file, whichever step it stopped at.
+        var settled = state == "failed"
+            ? receipt with { Phase = receipt.Requested, Key = "", Digest = "", Relative = "", State = state }
+            : receipt with { State = state };
+        if (state != receipt.State) ledger.Record(settled, false);
+        var reason = cause == null ? "rechecked" : Fault.Describe(cause);
+        if (state == "review")
+            log.LogWarning("Manual review required for {Id} ({Finding}): {Cause}", receipt.Id, finding, reason);
+        else
+            log.LogWarning("Archive {Id} settled as {State} ({Finding}): {Cause}", receipt.Id, state, finding, reason);
+        return settled;
+    }
+
+    // An operation left for review is looked at again whenever it is used: the file may
+    // have become readable, or its name may turn out never to have been created.
+    async Task<Receipt> Settled(Receipt receipt) =>
+        receipt.State == "review" ? await Reconcile(receipt) : receipt;
+
+    // An original that was never created or was released no longer blocks a new upload.
+    async Task<Receipt?> Original(string code, string key, string digest)
+    {
+        var prior = ledger.Match(code, key, digest);
+        if (prior == null) return null;
+        prior = await Settled(prior);
+        return prior.State == "failed" ? null : prior;
+    }
+
+    // Local console only, while the service is stopped. Give up a reserved name so the
+    // message can be archived again. A file on that name is left untouched for IT.
+    public async Task<(Receipt Receipt, bool Released)> Release(Guid id)
+    {
+        var receipt = await Settled(ledger.Get(id) ?? throw ArchiveProblem.Missing());
+        if (receipt.State != "review") return (receipt, false);
+        var released = receipt with { Phase = receipt.Requested, Key = "", Digest = "", Relative = "", State = "failed" };
+        ledger.Release(released);
+        return (released, true);
     }
 
     void Cleanup(Part part)
@@ -209,7 +304,7 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
         }
         catch (Exception ex) when (ex is ArchiveProblem or IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            log.LogWarning("Could not clean temporary upload {PartId}", part.Id);
+            log.LogWarning("Could not clean temporary upload {PartId}: {Cause}", part.Id, Fault.Describe(ex));
         }
     }
 }

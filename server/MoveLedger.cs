@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+
 namespace Arkiver;
 
 public sealed record ArchiveMove(Guid Id, Guid OperationId, Guid Actor, string Project, string Digest,
@@ -8,6 +10,11 @@ public sealed partial class Ledger
     List<ArchiveMove> Moves(string where, params (string, object)[] args)
     {
         using var db = Open();
+        return Moves(db, where, args);
+    }
+
+    static List<ArchiveMove> Moves(SqliteConnection db, string where, params (string, object)[] args)
+    {
         using var cmd = Sql(db, """
             SELECT id,operation,actor,project,digest,source_phase,target_phase,source_path,target_path,revision,state
             FROM archive_moves WHERE

@@ -57,6 +57,8 @@ pwsh -NoProfile -File scripts/verify.ps1
 pwsh -NoProfile -File scripts/package.ps1 -Installed
 ```
 
+В GitHub первая команда запускается на macOS и Windows при каждом pull request и отправке в `main`: [verify.yml](.github/workflows/verify.yml).
+
 Отдельная проверка сбоев запускается после сборки Release командой `python3 scripts/check-interruption.py`. Нужен Python 3.9+ без сторонних библиотек. Проверка использует изолированные процессы демо и временные файлы. Сценарий запрета записи через права каталога выполняется на macOS или Linux без прав root.
 
 При сборке с `-Installed` требуются локальный кэш NuGet с пакетами среды выполнения Windows x64 и установленные зависимости надстройки. Скрипт проверяет временную серию, затем повторяет проверку на письмах из выпуска. Для независимой сверки готовых ZIP, сумм и отчёта выполните `python3 scripts/check-package.py 20261213-125003`. Для другой сборки укажите дату и время из имени её ZIP.

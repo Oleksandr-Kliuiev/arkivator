@@ -7,7 +7,7 @@ const compiled = await build({
   stdin: { contents: 'export * from "./src/api.ts"; export * from "./src/panel.ts"; export * from "./src/pending.ts";', resolveDir: process.cwd() },
   write: false, bundle: true, format: "esm", platform: "node"
 });
-const { candidates, decode, Problem, mount, Pending, client } = await import("data:text/javascript;base64," +
+const { candidates, decode, Problem, mount, Pending, client, uploadTimeout, slowUpload } = await import("data:text/javascript;base64," +
   Buffer.from(compiled.outputFiles[0].contents).toString("base64"));
 
 const project = code => ({ code, name: code + " Nord", phases: [
@@ -44,7 +44,7 @@ function setup(subject = "SV: P22 1087", storage = "") {
     async status(id) { return saved(id); },
     async login() {}
   };
-  return { el, api, calls, mail, mailbox, change: () => handler(), start: () => mount(mailbox,api,1024) };
+  return { el, api, calls, mail, mailbox, change: () => handler(), start: (max = 1024) => mount(mailbox,api,max) };
 }
 
-export { candidates, decode, Problem, Pending, client, project, owner, marker, saved, setup };
+export { candidates, decode, Problem, Pending, client, uploadTimeout, slowUpload, project, owner, marker, saved, setup };

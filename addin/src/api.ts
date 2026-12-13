@@ -49,6 +49,13 @@ export function decode(encoded: string, maxBytes: number) {
   return bytes;
 }
 
+// A fixed limit fails every attempt for a large message on a slow line, and each new
+// attempt starts from zero. Allow two minutes plus the size at 32 KiB/s: about
+// 2.5 minutes for 1 MiB and 15 minutes for the largest message of 25 MiB.
+export const uploadTimeout = (bytes: number) => 120000 + Math.ceil(bytes / 32768) * 1000;
+// From this size the panel says that the transfer can take minutes.
+export const slowUpload = 5 * 1048576;
+
 export interface Client {
   session(): Promise<string>;
   canMove(): boolean;
@@ -67,11 +74,11 @@ export interface Client {
 export function client(token: (interactive: boolean) => Promise<string>): Client {
   let owner = "", allowMoves = false;
   async function request<T>(url: string, method: string, headers: Record<string,string>, body?: BodyInit,
-      beforeSend?: () => void): Promise<T> {
+      beforeSend?: () => void, limit = 15000): Promise<T> {
     const authorization = await token(false);
     beforeSend?.();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), method === "PUT" ? 120000 : 15000);
+    const timer = setTimeout(() => controller.abort(), limit);
     try {
       const response = await fetch(url, {
         method, body, signal: controller.signal, cache: "no-store", redirect: "error",
@@ -123,7 +130,8 @@ export function client(token: (interactive: boolean) => Promise<string>): Client
         if (result.state !== "upload") throw new Problem("unavailable");
       }
       return request<Result>(url, "PUT",
-        { "Content-Type": "message/rfc822", "X-Project": project, "X-Phase": phase }, mail, stillSelected);
+        { "Content-Type": "message/rfc822", "X-Project": project, "X-Phase": phase }, mail, stillSelected,
+        uploadTimeout(mail.byteLength));
     },
     status: id => request<Result>("/api/archives/" + id, "GET", {})
   };

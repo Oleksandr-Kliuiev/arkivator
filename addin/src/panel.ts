@@ -1,4 +1,4 @@
-import { candidates, decode, Problem, type Client, type Project, type Mailbox, type Result } from "./api";
+import { candidates, decode, Problem, slowUpload, type Client, type Project, type Mailbox, type Result } from "./api";
 
 import { Pending } from "./pending";
 import { receipts } from "./receipt";
@@ -192,7 +192,11 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
       pending = id;
       const persisted = tracking.add(id);
       receipt.operation(id);
-      notice(persisted ? "Kontrollerer og lagrer e-posten …" : "Lagrer … Behold ID-en hvis du lukker panelet.");
+      // Closing the panel stops the transfer, and a slow line needs minutes for a large message.
+      notice(mail.byteLength >= slowUpload
+        ? `Lagrer en stor e-post (${Math.round(mail.byteLength / 1048576)} MB). Det kan ta flere minutter på tregt nett. ` +
+          (persisted ? "Hold panelet åpent." : "Hold panelet åpent og behold ID-en.")
+        : persisted ? "Kontrollerer og lagrer e-posten …" : "Lagrer … Behold ID-en hvis du lukker panelet.");
       const result = await api.put(id, project.code, phase, mail, assertCurrent);
       // An upload already accepted by the service belongs to the previous
       // item. Leave its marker available instead of replacing the new item.

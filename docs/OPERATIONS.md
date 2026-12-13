@@ -76,7 +76,7 @@ $config = 'C:\ProgramData\ArkiverARE\settings.json'
 ./Manage-Arkiver.ps1 -Action Register -Config $config
 ```
 
-`Access` viser planlagte tillatelser i JSON. Den leser ikke NTFS. `Check` kjører med rettighetene til den som starter skriptet. Registreringen oppretter en stoppet tjeneste under den virtuelle kontoen `NT SERVICE\ArkiverARE`. Gi denne kontoen minimumstilgang før oppstart.
+`Access` viser planlagte tillatelser i JSON. Den leser ikke NTFS. `Check` kjører med rettighetene til den som starter skriptet. Registreringen oppretter en stoppet tjeneste under den virtuelle kontoen `NT SERVICE\ArkiverARE`. Gi denne kontoen minimumstilgang før oppstart. Registreringen setter også gjenoppretting etter krasj. Windows starter tjenesten på nytt etter 5 sekunder og deretter etter ett minutt. Ved tredje feil innen ett døgn blir den stående stoppet til IT har undersøkt årsaken. `Start` setter det samme for en tjeneste som ble registrert med en eldre versjon. Kontroller med `sc.exe qfailure ArkiverARE`.
 
 - Les og kjør programfilene. Les konfigurasjonen og den aktuelle private sertifikatnøkkelen.
 - List prosjektroten og tillatte kataloger. Les og opprett filer i godkjente faser. Tillat omdøping og sletting av tjenestens egne midlertidige filer. Begrens endring av eksisterende arkivfiler.
@@ -144,15 +144,42 @@ $report.Ledger | Format-List
 
 `NeedsAttention` varsler om stoppet eller manglende tjeneste, manglende gyldig sertifikat eller høyst 30 dager til utløp, ukjent ledig plass eller mindre enn `MaxBytes` ledig på et av volumene. Det samme gjelder mapper som mangler, er tvetydige eller utilgjengelige, feil ved lesing av registeret, avvik i SQLite `quick_check` og uavklarte operasjoner. Kjør på nytt etter pågående overføringer. Før første oppstart kan registeret mangle. Ugyldig konfigurasjon eller manglende rotmapper må rettes før rapporten kan lages.
 
-Diagnosen leser registeret uten å opprette det og sammenligner tildelte faser med synlige mapper for kontoen som kjører kontrollen. Kontroller skrivetilgang som tjenesten og reell brukertilgang separat. Rapporten er lokal og inneholder prosjektkoder. HTTP-endepunktet `/health` viser bare om tjenesten svarer. Selve programmet `Arkiver.exe --diagnose` med absolutt konfigurasjonsbane returnerer 0 ved normal kontroll, 2 ved funn og 1 ved ugyldig oppsett. PowerShell legger til tjenestestatus.
+Diagnosen leser registeret uten å opprette det og sammenligner tildelte faser med synlige mapper for kontoen som kjører kontrollen. Kontroller skrivetilgang som tjenesten og reell brukertilgang separat. Rapporten er lokal og inneholder prosjektkoder. HTTP-endepunktet `/health` viser bare om tjenesten svarer. Selve programmet `Arkiver.exe --diagnose` med absolutt konfigurasjonsbane returnerer 0 ved normal kontroll, 2 ved funn og 1 ved ugyldig oppsett. Ved 1 står årsaken på neste linje, for eksempel `Settings file not found.` PowerShell legger til tjenestestatus.
+
+## Uavklarte arkiveringer
+
+Etter at filnavnet er reservert, gjentar tjenesten omdøpingen og kontrollen av SHA-256 i omtrent ett sekund når filen er kortvarig låst, for eksempel av antivirus eller sikkerhetskopiering. Deretter avgjør mappen utfallet.
+
+| Funn i mappen | Resultat |
+| --- | --- |
+| Filen mangler | `failed`. Ingenting ble arkivert. Brukeren eller en kollega kan lagre e-posten på nytt. |
+| Filen finnes med registrert SHA-256 | `ready`. Kvitteringen gis ved neste oppslag. |
+| En annen fil ligger under det reserverte navnet, eller mappen kan ikke leses | `review`. E-posten kan ikke arkiveres på nytt i prosjektet før saken er avklart. |
+
+Tjenesten kontrollerer `review` på nytt ved hver oppstart og ved hvert nytt forsøk eller oppslag for samme e-post. Når mappen igjen gir et entydig svar, løses saken uten tiltak fra IT. Manuell oppfølging trengs bare når en fil med annet innhold ligger under det reserverte navnet.
+
+```powershell
+(./Manage-Arkiver.ps1 -Action Review -Config $config).Operations | Format-Table Id,Project,Phase,Finding,File
+./Manage-Arkiver.ps1 -Action Stop
+./Manage-Arkiver.ps1 -Action Release -Config $config -OperationId '<ID fra listen>'
+./Manage-Arkiver.ps1 -Action Start
+```
+
+- `Review` leser registeret skrivebeskyttet og kan kjøres mens tjenesten går. `Finding` er `absent`, `intact`, `changed`, `folder` eller `unreadable`. `folder` betyr at prosjekt- eller fasemappen mangler, er flyttet eller er en lenke. Listen viser filnavn med avsender og emne og skal bli hos IT. `Moves` viser uavklarte flyttinger. De kan ikke frigis og følger tabellen under «Retting av feil fase».
+- Ved `folder` og `unreadable` retter du mappen eller rettighetene først. Tjenesten avklarer da saken selv. Bruk `Release` ved `changed`.
+- `Release` krever stoppet tjeneste og undersøker mappen én gang til. Mangler filen, eller stemmer kontrollsummen, registreres det resultatet. Ellers gis det reserverte navnet opp. Operasjonen blir `failed`, hendelsen `released` skrives i `audit`, og filen blir liggende urørt. `Released` i svaret viser om navnet ble gitt opp.
+- Sikre den avvikende filen og flytt den ut av fasemappen etter avtale med ARE. Kontrollen av sikkerhetskopier melder ellers `untracked_eml`. Be deretter brukeren lagre e-posten på nytt.
+- `Arkiver.exe --review <konfigurasjon>` returnerer 0 når ingenting venter, 2 ved funn og 1 ved feil. `Arkiver.exe --release <konfigurasjon> <ID>` returnerer 0 når operasjonen er avklart, 2 når ID-en er ukjent eller venter på noe annet, og 1 ved feil eller når tjenesten kjører.
 
 ## Drift og avvik
 
 - Kontroller `/health`, sertifikatets utløpsdato, ledig plass, avviste operasjoner og tjenestestatus. Helseendepunktet viser at HTTP-tjenesten svarer. Det tester ikke skrivetilgang.
 - Søk på operasjons-ID i SQLite-tabellen `audit` med et godkjent skrivebeskyttet verktøy. Tidspunkter er i UTC. Filnavnet har meldingens tidspunkt i Oslo. `operations` inneholder relative filnavn med avsender og emne. Beskytt data og sikkerhetskopier. Avtal oppbevaring med ARE. Slett ikke indeksen mens arkivet er i bruk.
-- Ved `duplicate` blir den eksisterende plasseringen returnert. Ved samme Message-ID med annet innhold avvises kopien. Ved `review` må IT kontrollere stien og SHA-256 mot filen før videre tiltak. Ikke flytt eller erstatt filer automatisk. Uten Message-ID oppdages bare identiske bytekopier.
+- Ved `duplicate` blir den eksisterende plasseringen returnert. En kopi fra en annen postboks har samme Message-ID, men andre leveringshoder. Da overføres e-posten én gang og sammenlignes med den arkiverte filen. Er innholdet og hodene `Message-ID`, `Date`, `From`, `Subject`, `MIME-Version`, `Content-Type` og `Content-Transfer-Encoding` like, får brukeren en duplikatkvittering for den eksisterende filen. Den først arkiverte kopien beholdes uendret. Leveringshoder fra senere kopier lagres ikke. Ved annet innhold avvises kopien med `conflict`. Ved `review` må IT kontrollere stien og SHA-256 mot filen før videre tiltak. Ikke flytt eller erstatt filer automatisk. Uten Message-ID oppdages bare identiske bytekopier.
 - Ved nettverksbrudd, åpne panelet igjen med samme konto. Kontroller hver operasjon separat under «Andre lagringer». Panelet lagrer bare en markør per konto og operasjons-ID. Uten nettleserlagring er ID-en kun tilgjengelig i det åpne panelet. Bruk «Kopier ID» til en feilmelding til IT.
-- Vent ved `receiving`. Ved `failed` har overføringen stoppet før arkivering. Et nytt forsøk trenger ny ID. Ved ukjent status må mappen kontrolleres før ny lagring. Bare `ready` og `duplicate` med bekreftet fil gir kvittering. «Kopier mappebane» viser den faktiske mappen. Hvis kopiering er sperret kan brukeren kopiere den markerte teksten manuelt.
+- Vent ved `receiving`. Ved `failed` har overføringen stoppet før arkivering. Det gjelder også når omdøpingen til det endelige filnavnet ikke lyktes. Et nytt forsøk trenger ny ID. Ved ukjent status må mappen kontrolleres før ny lagring. Bare `ready` og `duplicate` med bekreftet fil gir kvittering. «Kopier mappebane» viser den faktiske mappen. Hvis kopiering er sperret kan brukeren kopiere den markerte teksten manuelt.
+- Panelet venter på opplastingen i to minutter pluss ett sekund per 32 KiB, omtrent 15 minutter for 25 MiB. Fra 5 MB ber panelet brukeren holde det åpent. Kontroller at brannmur, VPN eller omvendt proxy ikke bryter lange forespørsler tidligere.
+- Ved feil skriver tjenesten operasjons-ID, trinn, unntakstype, feilkode og metode i loggen, for eksempel `Retrying rename for <ID>: IOException 0x80070020 at Archive.Save`. Loggen inneholder ikke filnavn, avsender eller emne.
 - Stopp tjenesten for en konsistent sikkerhetskopi av datakatalogen, konfigurasjon og prosjektfiler. Oppbevar filene samlet med versjonsnummer. Test gjenoppretting på en isolert kopi med samme relative struktur. Registrer SHA-256 for den lukkede filen `arkiver.sqlite` separat. Før gjenoppstart kjører IT `--audit-copy` fra pilotpakken mot en isolert lokal kopi av testarkivet med kontrollsummen fra sikkerhetskopieringen. Se `PILOT_TOOL.md` i den pakken. Undersøk alle avvik uten å overskrive originalen. Prøv deretter gjenoppretting i et eget testmiljø. Åpne kvitteringene og sjekk at en gjentatt lagring ikke oppretter en ny fil.
 
 ## Stopp og tilbakeføring

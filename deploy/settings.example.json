@@ -1,0 +1,20 @@
+{
+  "ProjectRoot": "D:\\ARE-Test\\Projects",
+  "LedgerDirectory": "D:\\Arkiver-Data",
+  "Origin": "https://arkiver.example.invalid",
+  "NetworkRoot": null,
+  "CertificateThumbprint": "REPLACE_WITH_LOCAL_MACHINE_MY_CERTIFICATE_THUMBPRINT",
+  "TenantId": "00000000-0000-0000-0000-000000000000",
+  "ClientId": "00000000-0000-0000-0000-000000000000",
+  "ApiId": "00000000-0000-0000-0000-000000000000",
+  "Grants": [
+    { "UserId": "00000000-0000-0000-0000-000000000000", "Projects": ["P22_1087"], "MoveProjects": [] },
+    {
+      "UserId": "00000000-0000-0000-0000-000000000000",
+      "Projects": [],
+      "PhaseAccess": { "P22_1087": ["sales"] }
+    }
+  ],
+  "MaxBytes": 26214400,
+  "ReserveBytes": 16777216
+}

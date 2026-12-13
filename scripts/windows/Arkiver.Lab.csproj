@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="Arkiver" HintPath="$(Payload)/Arkiver.dll" Private="false" />
+    <Reference Include="Microsoft.Extensions.Hosting.WindowsServices"
+               HintPath="$(Payload)/Microsoft.Extensions.Hosting.WindowsServices.dll" Private="false" />
+    <Compile Include="../../server/ArchiveService.cs" Link="ArchiveService.cs" Condition="'$(Legacy)'=='true'" />
+  </ItemGroup>
+</Project>

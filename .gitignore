@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/node_modules/
+/server/wwwroot/
+/demo/wwwroot/
+*.user
+*.pfx
+*.pem
+*.key
+*.sqlite*
+*.db*
+*.eml
+/artifacts/
+.local/
+.env*
+*.local.json
+.DS_Store

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xsi:type="MailApp">
+  <Id>29efa8cf-4f29-4634-b859-87501bfd9d91</Id>
+  <Version>1.0.7.0</Version>
+  <ProviderName>Vardahei IT</ProviderName>
+  <DefaultLocale>nb-NO</DefaultLocale>
+  <DisplayName DefaultValue="Arkiver"/>
+  <Description DefaultValue="Lagre valgt e-post i en prosjektmappe hos ARE."/>
+  <IconUrl DefaultValue="__ORIGIN__/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="__ORIGIN__/icon-128.png"/>
+  <SupportUrl DefaultValue="__ORIGIN__/help.html"/>
+  <AppDomains><AppDomain>__ORIGIN__</AppDomain></AppDomains>
+  <Hosts><Host Name="Mailbox"/></Hosts>
+  <Requirements><Sets><Set Name="Mailbox" MinVersion="1.14"/></Sets></Requirements>
+  <FormSettings>
+    <Form xsi:type="ItemRead"><DesktopSettings>
+      <SourceLocation DefaultValue="__ORIGIN__/index.html"/>
+      <RequestedHeight>420</RequestedHeight>
+    </DesktopSettings></Form>
+  </FormSettings>
+  <Permissions>ReadItem</Permissions>
+  <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  <DisableEntityHighlighting>false</DisableEntityHighlighting>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements><bt:Sets DefaultMinVersion="1.14"><bt:Set Name="Mailbox"/></bt:Sets></Requirements>
+    <Hosts><Host xsi:type="MailHost"><DesktopFormFactor>
+      <FunctionFile resid="Panel.Url"/>
+      <ExtensionPoint xsi:type="MessageReadCommandSurface">
+        <OfficeTab id="TabDefault">
+          <Group id="Are.Archive">
+            <Label resid="Group.Label"/>
+            <Control xsi:type="Button" id="Are.Save">
+              <Label resid="Btn.Label"/>
+              <Supertip><Title resid="Btn.Label"/><Description resid="Btn.Help"/></Supertip>
+              <Icon>
+                <bt:Image size="16" resid="Icon.16"/>
+                <bt:Image size="32" resid="Icon.32"/>
+                <bt:Image size="80" resid="Icon.80"/>
+              </Icon>
+              <Action xsi:type="ShowTaskpane"><SourceLocation resid="Panel.Url"/></Action>
+            </Control>
+          </Group>
+        </OfficeTab>
+      </ExtensionPoint>
+    </DesktopFormFactor></Host></Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="__ORIGIN__/icon-16.png"/>
+        <bt:Image id="Icon.32" DefaultValue="__ORIGIN__/icon-32.png"/>
+        <bt:Image id="Icon.80" DefaultValue="__ORIGIN__/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls><bt:Url id="Panel.Url" DefaultValue="__ORIGIN__/index.html"/></bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Group.Label" DefaultValue="ARE"/>
+        <bt:String id="Btn.Label" DefaultValue="Arkiver"/>
+      </bt:ShortStrings>
+      <bt:LongStrings><bt:String id="Btn.Help" DefaultValue="Velg en prosjektmappe for denne e-posten."/></bt:LongStrings>
+    </Resources>
+    <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1" xsi:type="VersionOverridesV1_1">
+      <Requirements><bt:Sets DefaultMinVersion="1.14"><bt:Set Name="Mailbox"/></bt:Sets></Requirements>
+      <Hosts><Host xsi:type="MailHost"><DesktopFormFactor>
+        <FunctionFile resid="Panel.Url"/>
+        <ExtensionPoint xsi:type="MessageReadCommandSurface">
+          <OfficeTab id="TabDefault">
+            <Group id="Are.Archive">
+              <Label resid="Group.Label"/>
+              <Control xsi:type="Button" id="Are.Save">
+                <Label resid="Btn.Label"/>
+                <Supertip><Title resid="Btn.Label"/><Description resid="Btn.Help"/></Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16"/>
+                  <bt:Image size="32" resid="Icon.32"/>
+                  <bt:Image size="80" resid="Icon.80"/>
+                </Icon>
+                <Action xsi:type="ShowTaskpane">
+                  <SourceLocation resid="Panel.Url"/>
+                  <SupportsPinning>true</SupportsPinning>
+                </Action>
+              </Control>
+            </Group>
+          </OfficeTab>
+        </ExtensionPoint>
+      </DesktopFormFactor></Host></Hosts>
+      <Resources>
+        <bt:Images>
+          <bt:Image id="Icon.16" DefaultValue="__ORIGIN__/icon-16.png"/>
+          <bt:Image id="Icon.32" DefaultValue="__ORIGIN__/icon-32.png"/>
+          <bt:Image id="Icon.80" DefaultValue="__ORIGIN__/icon-80.png"/>
+        </bt:Images>
+        <bt:Urls><bt:Url id="Panel.Url" DefaultValue="__ORIGIN__/index.html"/></bt:Urls>
+        <bt:ShortStrings>
+          <bt:String id="Group.Label" DefaultValue="ARE"/>
+          <bt:String id="Btn.Label" DefaultValue="Arkiver"/>
+        </bt:ShortStrings>
+        <bt:LongStrings><bt:String id="Btn.Help" DefaultValue="Velg en prosjektmappe for denne e-posten."/></bt:LongStrings>
+      </Resources>
+    </VersionOverrides>
+  </VersionOverrides>
+</OfficeApp>

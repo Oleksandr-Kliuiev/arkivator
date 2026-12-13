@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arkiver · ARE</title>
+  <link rel="stylesheet" href="/panel.css">
+  <!--OFFICE-->
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<main>
+  <header><img src="/icon-64.png" alt="" width="38" height="38">
+    <div><span class="brand">ARE</span><h1>Arkiver e-post</h1></div>
+    <a href="/help.html" target="_blank" rel="noopener" aria-label="Hjelp">?</a>
+  </header>
+  <div id="sandbox" hidden><label for="samples">Demo</label><select id="samples" aria-label="Velg testmelding"></select></div>
+  <div id="workspace">
+  <nav id="views" aria-label="Visning" hidden>
+    <button id="archive-tab" type="button" aria-controls="archive-view" aria-pressed="true">Arkiver</button>
+    <button id="history-tab" type="button" aria-controls="history-view" aria-pressed="false">Mine arkiveringer</button>
+  </nav>
+  <section id="history-view" aria-label="Mine arkiveringer" hidden>
+    <div id="move-pending"></div>
+    <form id="history-form">
+      <label for="history-project">Prosjekt</label>
+      <input id="history-project" maxlength="64" placeholder="Nummer eller navn" autocomplete="off" spellcheck="false">
+      <div class="history-fields">
+        <label>Fase
+          <select id="history-phase">
+            <option value="">Alle faser</option>
+            <option value="sales">1-Salsfase</option>
+            <option value="design">2-Prosjekteringsfase</option>
+            <option value="purchase">3-Prosjektinnkjøp</option>
+          </select>
+        </label>
+        <label>Arkivert dato
+          <input id="history-date" type="date" min="1900-01-01" max="9998-12-31">
+        </label>
+      </div>
+      <div class="row">
+        <button type="submit" id="history-search">Vis treff</button>
+        <button type="reset" id="history-reset">Nullstill</button>
+        <button type="button" class="secondary" id="move-by-id" hidden>Flytt med ID</button>
+      </div>
+    </form>
+    <p id="history-status" role="status" aria-live="polite"></p>
+    <button type="button" id="history-retry" hidden>Prøv igjen</button>
+    <div id="history-items"></div>
+    <div id="history-pages" hidden>
+      <button type="button" id="history-newer">‹ Nyere</button>
+      <button type="button" id="history-older">Eldre ›</button>
+    </div>
+  </section>
+  <div id="archive-view">
+  <div id="details" hidden>
+    <section class="mail">
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+      <div><strong id="subject"></strong><span id="sender"></span></div>
+    </section>
+    <form id="lookup">
+      <div class="project-label">
+        <label for="number">Prosjekt</label>
+        <button id="recent" type="button" aria-controls="suggestions">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          Sist brukt
+        </button>
+      </div>
+      <div class="row">
+        <input id="number" type="text" maxlength="64" placeholder="Nummer eller navn" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button id="find" type="submit">Finn</button>
+      </div>
+      <div id="choices"></div>
+    </form>
+    <section id="suggestions" aria-labelledby="suggestions-title" hidden>
+      <h2 id="suggestions-title" aria-live="polite"></h2>
+      <div id="matches"></div>
+      <p id="refine" class="caption" hidden>Viser de første 10. Skriv mer for å avgrense søket.</p>
+    </section>
+    <section id="selection" hidden>
+      <div class="resolved"><span aria-hidden="true">✓</span><strong id="project"></strong></div>
+      <h2>Velg mappe for å lagre</h2>
+      <div id="phases"></div>
+      <p class="caption">E-posten lagres som én EML-fil med vedlegg. Originalen blir i Outlook.</p>
+    </section>
+  </div>
+  <div aria-live="polite" role="status">
+    <p id="notice">Åpner Arkiver …</p>
+    <section id="receipt" hidden>
+      <span class="tick" aria-hidden="true">✓</span>
+      <h2 id="saved"></h2>
+      <p id="phase-name"></p>
+      <p id="no-upload" hidden>Bekreftet uten å laste opp e-posten på nytt.</p>
+      <div class="location">
+        <span id="folder-label"></span>
+        <strong id="folder-path" dir="ltr"></strong>
+        <span>Filnavn</span><span id="path" dir="auto"></span>
+      </div>
+      <button id="copy-path" type="button">Kopier mappebane</button>
+      <div class="row actions">
+        <button type="button" class="secondary" id="report" aria-expanded="false" aria-controls="report-view">Meld feil</button>
+        <button type="button" class="secondary" id="move-receipt" hidden>Flytt til en annen fase</button>
+      </div>
+      <section id="report-view" hidden>
+        <h2>Melding til IT</h2>
+        <p id="report-text"></p>
+        <button type="button" id="copy-report">Kopier melding</button>
+        <p class="caption">Send teksten til IT selv. Legg til ønsket fase. Ingenting sendes automatisk.</p>
+      </section>
+      <button id="another" hidden>Til valgt e-post</button>
+    </section>
+  </div>
+  <button id="signin" hidden>Logg inn</button>
+  <button id="check" hidden>Kontroller status</button>
+  <button id="retry" hidden>Jeg har sjekket mappen</button>
+  <button id="reload" hidden>Last på nytt</button>
+  <button id="continue" hidden>Til valgt e-post</button>
+  <div id="operation-row" hidden>
+    <div><span>Operasjons-ID</span><small id="operation"></small></div>
+    <button type="button" id="copy-id">Kopier ID</button>
+  </div>
+  <p id="copy-feedback" role="status"></p>
+  <input id="copy-fallback" aria-label="Kopier markert tekst" readonly hidden>
+  <section id="outstanding" hidden>
+    <h2>Andre lagringer</h2>
+    <div id="operation-list"></div>
+  </section>
+  </div>
+  </div>
+  <section id="correction-view" aria-labelledby="move-title" hidden>
+    <h2 id="move-title" tabindex="-1">Flytt arkivert e-post</h2>
+    <form id="move-lookup">
+      <label for="move-operation">Operasjons-ID</label>
+      <input id="move-operation" autocomplete="off" maxlength="64" spellcheck="false" required>
+      <button type="submit" id="move-preview">Kontroller plassering</button>
+    </form>
+    <div id="move-selection" hidden>
+      <div class="project-label">
+        <strong>Operasjons-ID</strong>
+        <button id="move-edit" class="secondary" type="button">Bytt ID</button>
+      </div>
+      <small id="move-verified" dir="ltr"></small>
+      <div class="location">
+        <strong id="move-project"></strong>
+        <span>Nåværende fase</span>
+        <strong id="move-from"></strong>
+      </div>
+      <label for="move-to">Ny fase</label>
+      <select id="move-to"></select>
+      <p id="move-summary"></p>
+      <p class="caption">Alle kvitteringer for denne filen oppdateres. Personer uten tilgang til den nye fasen mister tilgangen i Arkiver.</p>
+    </div>
+    <p id="move-status" role="status" tabindex="-1"></p>
+    <small id="move-id"></small>
+    <div class="row actions">
+      <button type="button" id="move-confirm" hidden disabled>Bekreft flytting</button>
+      <button type="button" id="move-check" hidden>Kontroller flytting</button>
+      <button type="button" id="move-close" class="secondary">Avbryt</button>
+      <button type="button" id="move-dismiss" class="secondary" hidden>Fjern fra listen etter kontroll med IT</button>
+    </div>
+  </section>
+</main>
+<template id="folder"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 8V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v1M3 9h18a1 1 0 0 1 1 1l-1 8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2l-1-8a1 1 0 0 1 1-1Z"/></svg></template>
+</body></html>

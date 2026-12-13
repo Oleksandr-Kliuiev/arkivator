@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="demo/Demo.csproj" />
+  </Folder>
+  <Folder Name="/pilot/">
+    <Project Path="pilot/Arkiver.Pilot.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path="server/Arkiver.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arkiver.Tests.csproj" />
+  </Folder>
+</Solution>

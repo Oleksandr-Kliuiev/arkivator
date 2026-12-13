@@ -1,0 +1,19 @@
+{
+  "name": "arkiver-are",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "5.31.2"
+  },
+  "devDependencies": {
+    "@types/office-js": "1.0.618",
+    "typescript": "5.9.3",
+    "esbuild": "0.28.2",
+    "jsdom": "30.1.3"
+  }
+}

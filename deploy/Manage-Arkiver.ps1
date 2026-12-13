@@ -2,19 +2,48 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Check','Diagnose','Access','Manifest','Register','Start','Stop','Remove')]
+    [ValidateSet('Check','Diagnose','Review','Release','Access','Manifest','Register','Start','Stop','Remove')]
     [string]$Action,
     [string]$Config,
-    [string]$OutputFile
+    [string]$OutputFile,
+    [string]$OperationId
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $name = 'ArkiverARE'
 $exe = Join-Path $PSScriptRoot 'win-x64/Arkiver.exe'
 
-if ($Action -in 'Manifest','Check','Register','Access','Diagnose') {
+# Restart after a crash: at once, then after a minute, then stay down for IT. A broken
+# configuration therefore cannot loop. The count starts again after a day without failure.
+function Set-Recovery {
+    & sc.exe failure $name reset= 86400 actions= restart/5000/restart/60000 | Out-Null
+    if ($LASTEXITCODE) { throw 'Could not set the recovery actions of the service.' }
+}
+
+if ($Action -in 'Manifest','Check','Register','Access','Diagnose','Review','Release') {
     if (!$Config) { throw 'A local configuration path is required.' }
     $Config = (Resolve-Path -LiteralPath $Config).Path
+    if ($Action -in 'Review','Release') {
+        if (!$IsWindows -or $Config.StartsWith('\\')) { throw 'Run this locally on the Windows server.' }
+        if ($Action -eq 'Review') {
+            # Names archived files, which hold sender and subject. Keep the output inside IT.
+            $json = & $exe --review $Config
+            if ($LASTEXITCODE -notin 0,2 -or !$json) { throw 'Cannot read configuration or the ledger.' }
+            $json | ConvertFrom-Json
+            return
+        }
+        if ($OperationId -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {
+            throw 'Give the operation ID from the review list.'
+        }
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if ($service -and $service.Status -ne 'Stopped') { throw 'Stop the service first: the ledger has one owner.' }
+        if ($PSCmdlet.ShouldProcess($OperationId,'Give up the reserved file name and leave any file in place')) {
+            $json = & $exe --release $Config $OperationId
+            if ($LASTEXITCODE -notin 0,2 -or !$json) { throw 'Cannot read configuration or the ledger.' }
+            $json | ConvertFrom-Json
+        }
+        return
+    }
     if ($Action -eq 'Diagnose') {
         if (!$IsWindows -or $Config.StartsWith('\\')) { throw 'Run diagnostics locally on the Windows server.' }
         $json = & $exe --diagnose $Config
@@ -126,12 +155,15 @@ switch ($Action) {
             $binary = '"{0}" --config "{1}"' -f $exe,$Config
             & sc.exe create $name binPath= $binary start= demand obj= "NT SERVICE\$name" DisplayName= 'ARE Arkiver'
             if ($LASTEXITCODE) { throw 'Service registration failed.' }
+            Set-Recovery
             Write-Output "Grant minimum permissions to NT SERVICE\$name before starting the service."
         }
     }
     'Start' {
         if (!$existing) { throw 'Service is not registered.' }
         if ($PSCmdlet.ShouldProcess($name,'Start and enable automatic start')) {
+            # Also brings an installation registered by an earlier version up to date.
+            Set-Recovery
             Set-Service -Name $name -StartupType Manual
             Start-Service -Name $name
             (Get-Service $name).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))

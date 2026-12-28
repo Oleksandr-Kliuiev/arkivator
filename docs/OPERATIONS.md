@@ -1,6 +1,6 @@
 # ARE Arkiver · drift og installasjon
 
-**Pilotkandidat 0.9.0 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
+**Pilotkandidat 0.9.1 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
 
 ## Separat prøveverktøy
 
@@ -127,7 +127,7 @@ Panelet sender en `Content-Security-Policy`. I pilotperioden er den fulle versjo
 
 Tjenesten behandler høyst fire forespørsler per bruker samtidig. De neste 32 venter, og flere avvises med HTTP 429 og `busy`. Andre brukere påvirkes ikke.
 
-## Oppdatering til 0.9.0
+## Oppdatering til 0.9.1
 
 Ta en sikkerhetskopi med tjenesten stoppet. Registeret får et versjonsnummer og tabellen `phases` ved første oppstart. Kvitteringer og historikk beholdes. Manifestet er uendret, 1.0.7.0. Tilbakeføring til 0.8.1 med samme register er prøvd og fungerer så lenge `Phases` ikke er endret og ingen prosjektmappe har fått nytt navn. Versjon 0.8.1 kjenner ikke innstillingene `Phases` og `EnforceContentPolicy` og starter ikke hvis de står i filen. Fra 0.9.0 avviser tjenesten et register fra en nyere versjon.
 
@@ -217,7 +217,7 @@ Tjenesten kontrollerer `review` på nytt ved hver oppstart og ved hvert nytt for
 - Vent ved `receiving`. Ved `failed` har overføringen stoppet før arkivering. Det gjelder også når omdøpingen til det endelige filnavnet ikke lyktes. Et nytt forsøk trenger ny ID. Ved ukjent status må mappen kontrolleres før ny lagring. Bare `ready` og `duplicate` med bekreftet fil gir kvittering. «Kopier mappebane» viser den faktiske mappen. Hvis kopiering er sperret kan brukeren kopiere den markerte teksten manuelt.
 - Panelet venter på opplastingen i to minutter pluss ett sekund per 32 KiB, omtrent 15 minutter for 25 MiB. Fra 5 MB ber panelet brukeren holde det åpent. Kontroller at brannmur, VPN eller omvendt proxy ikke bryter lange forespørsler tidligere.
 - Ved feil skriver tjenesten operasjons-ID, trinn, unntakstype, feilkode og metode i loggen, for eksempel `Retrying rename for <ID>: IOException 0x80070020 at Archive.Save`. Loggen inneholder ikke filnavn, avsender eller emne.
-- Daglig kopi kan tas mens tjenesten går. Kopier registeret først og prosjektfilene etterpå: `./Manage-Arkiver.ps1 -Action Backup -Config $config -OutputFolder 'E:\Backup\Arkiver-2026-12-28'`. Mappen må være ny. Svaret inneholder SHA-256 for kopien, som registreres separat. Hver kvittering i kopien har da sin fil. E-post som arkiveres etterpå meldes som `untracked_eml`. En flytting mellom de to kopieringene gir avvik for den filen.
+- Daglig kopi kan tas mens tjenesten går. Kopier registeret først og prosjektfilene etterpå: `./Manage-Arkiver.ps1 -Action Backup -Config $config -OutputFolder 'E:\Backup\Arkiver-2026-12-28'`. Mappen må være ny. Svaret inneholder SHA-256 for kopien, som registreres separat. Kopien venter til en pågående skriving er ferdig, inntil 30 sekunder. Hver kvittering i kopien har da sin fil. E-post som arkiveres etterpå meldes som `untracked_eml`. En flytting mellom de to kopieringene gir avvik for den filen.
 - Stopp tjenesten når du trenger en helt samtidig sikkerhetskopi av datakatalogen, konfigurasjon og prosjektfiler, for eksempel før en oppdatering. Oppbevar filene samlet med versjonsnummer. Test gjenoppretting på en isolert kopi med samme relative struktur. Registrer SHA-256 for den lukkede filen `arkiver.sqlite` separat. Før gjenoppstart kjører IT `--audit-copy` fra pilotpakken mot en isolert lokal kopi av testarkivet med kontrollsummen fra sikkerhetskopieringen. Se `PILOT_TOOL.md` i den pakken. Undersøk alle avvik uten å overskrive originalen. Prøv deretter gjenoppretting i et eget testmiljø. Åpne kvitteringene og sjekk at en gjentatt lagring ikke oppretter en ny fil.
 
 ## Stopp og tilbakeføring

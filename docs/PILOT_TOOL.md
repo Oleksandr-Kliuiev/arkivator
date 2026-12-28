@@ -1,4 +1,4 @@
-# Arkiver 0.9.0 · verktøy for prøvekjøring
+# Arkiver 0.9.1 · verktøy for prøvekjøring
 
 Verktøyet kjører lokalt uten installasjon av tjenesten. Det åpner ingen nettverksport, bruker ingen Microsoft-konto og sender ingen meldinger. Bruk kun syntetiske data. Bruk samme utgivelse av tjeneste og pilotverktøy.
 

@@ -40,7 +40,7 @@ function Invoke-ArkiverClientChecks {
             $body = if ($page.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($page.Content) } else { $page.Content }
             if ($path -eq 'health' -and ($body | ConvertFrom-Json).status -cne 'up') { throw 'Health check failed.' }
             if ($path -eq 'manifest.xml') { $manifest = Test-ArkiverManifestContent $body $Origin }
-            if ($path -eq 'index.html' -and (!$body.Contains('appsforoffice.microsoft.com/lib/1/hosted/office.js') -or
+            if ($path -eq 'index.html' -and (!$body.Contains('officeapis.public.onecdn.static.microsoft/1/office.js') -or
                 !$body.Contains('/app.js') -or $body.Contains('id="sandbox"'))) { throw 'Unexpected add-in page.' }
             if ($path -eq 'api/config') {
                 $config = $body | ConvertFrom-Json

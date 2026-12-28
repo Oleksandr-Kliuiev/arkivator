@@ -1,4 +1,4 @@
-import { candidates, decode, Problem, slowUpload, type Client, type Project, type Mailbox, type Result } from "./api";
+import { candidates, decode, Problem, signInStopped, slowUpload, type Client, type Project, type Mailbox, type Result } from "./api";
 
 import { Pending } from "./pending";
 import { receipts } from "./receipt";
@@ -12,6 +12,11 @@ const errors: Record<string,string> = {
   account_changed: "Kontoen er endret. Last inn panelet på nytt.",
   unsupported: "Denne Outlook-versjonen støtter ikke Arkiver. Kontakt IT for hjelp med oppdatering.",
   sign_in: "Logg inn med jobbkontoen din for å fortsette.",
+  sign_in_cancelled: "Innloggingen ble avbrutt. Logg inn for å fortsette.",
+  sign_in_offline: "Får ikke kontakt med Microsoft-innloggingen. Kontroller nettverket og prøv igjen.",
+  sign_in_failed: "Microsoft godtok ikke innloggingen. Prøv igjen, eller kontakt IT.",
+  sign_in_rejected: "Du er logget inn, men arkivet godtok ikke innloggingen. Kontakt IT.",
+  busy: "Arkivet er opptatt. Vent litt og prøv igjen.",
   forbidden: "Du har ikke tilgang til Arkiver. Kontakt IT.",
   not_found: "Fant ikke en tilgjengelig mappe. Sjekk prosjektnummeret og tilgangen din.",
   ambiguous: "Flere mapper har dette nummeret. Be IT kontrollere mappene.",
@@ -37,6 +42,8 @@ const errors: Record<string,string> = {
 
 export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const errorCode = (e: unknown) => e instanceof Problem ? e.code : "unavailable";
+const describe = (e: unknown) => (errors[errorCode(e)] || errors.unavailable) +
+  (e instanceof Problem && e.detail ? " Kode: " + e.detail : "");
 function notice(text: string, tone = "info") {
   const box = el("notice");
   box.hidden = !text;
@@ -44,7 +51,7 @@ function notice(text: string, tone = "info") {
   box.textContent = text;
 }
 export function fatal(e: unknown) {
-  notice(errors[errorCode(e)] || errors.unavailable, "error");
+  notice(describe(e), "error");
   el("details").hidden = true;
   el("reload").hidden = false;
   el("reload").onclick = () => location.reload();
@@ -80,12 +87,12 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
       clear();
       fatal(e);
     },
-    describe: e => errors[errorCode(e)] || errors.unavailable
+    describe
   });
   const moves = corrections(document, api, {
     changed: failed,
     reload: () => void (history.active() ? history.back() : refresh()),
-    describe: e => errors[errorCode(e)] || errors.unavailable
+    describe
   });
   function otherOperations() {
     const list = el("operation-list");
@@ -138,8 +145,8 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
       fatal(e);
       return;
     }
-    notice(errors[code] || errors.unavailable, code === "receiving" ? "info" : "error");
-    el("signin").hidden = code !== "sign_in";
+    notice(describe(e), code === "receiving" ? "info" : "error");
+    el("signin").hidden = !signInStopped(code);
     el("check").hidden = !pending;
     if (pending) receipt.operation(pending);
   }
@@ -197,7 +204,7 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
         ? `Lagrer en stor e-post (${Math.round(mail.byteLength / 1048576)} MB). Det kan ta flere minutter på tregt nett. ` +
           (persisted ? "Hold panelet åpent." : "Hold panelet åpent og behold ID-en.")
         : persisted ? "Kontrollerer og lagrer e-posten …" : "Lagrer … Behold ID-en hvis du lukker panelet.");
-      const result = await api.put(id, project.code, phase, mail, assertCurrent);
+      const result = await api.put(id, project.code, phase, mail, assertCurrent, transferred);
       // An upload already accepted by the service belongs to the previous
       // item. Leave its marker available instead of replacing the new item.
       if (current !== seq) return;
@@ -221,6 +228,7 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
       }
     } finally {
       sending = false;
+      el("transfer").hidden = true;
       otherOperations();
       busy(false);
       if (current !== seq && tracking) {
@@ -228,6 +236,17 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
         await refresh();
       }
     }
+  }
+  // Outside the live region: a screen reader should not read every step aloud.
+  function transferred(sent: number, total: number) {
+    const mega = (bytes: number) => (bytes / 1048576).toFixed(1).replace(".", ",");
+    const first = el("transfer").hidden;
+    el("transfer").hidden = false;
+    el<HTMLProgressElement>("transfer-bar").value = total ? Math.min(1, sent / total) : 0;
+    el("transfer-text").textContent = sent < total ? `${mega(sent)} av ${mega(total)} MB sendt`
+      : "Alt er sendt. Venter på bekreftelse …";
+    // A task pane is often lower than the list of phases above.
+    if (first) el("transfer").scrollIntoView?.({ block: "nearest" });
   }
   function choose(code: string, current: number) {
     if (current !== seq || sending || pending) return;
@@ -321,12 +340,13 @@ export async function mount(mailbox: Mailbox, api: Client, max: number) {
       await account.migrate(api);
       tracking = account;
       moves.configure(owner);
+      history.phases(api.phases());
       el("views").hidden = false;
       pending = tracking.ids()[0] || "";
       await refresh();
     } catch (e) {
       el("details").hidden = true;
-      if (errorCode(e) === "sign_in") failed(e);
+      if (signInStopped(errorCode(e))) failed(e);
       else fatal(e);
     }
   }

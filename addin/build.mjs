@@ -33,7 +33,7 @@ for (const mode of ["office","demo"]) {
   const office = mode === "office";
   const dir = office ? "../server/wwwroot" : "../demo/wwwroot";
   await mkdir(dir, { recursive: true });
-  const script = office ? '<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>' : "";
+  const script = office ? '<script src="https://officeapis.public.onecdn.static.microsoft/1/office.js"></script>' : "";
   const page = office ? html.replace(/<div id="sandbox".*?<\/div>/, "") : html;
   await writeFile(dir + "/index.html",page.replace("<!--OFFICE-->", script));
   for (const name of ["panel.css","help.html"]) await copyFile("src/" + name,dir + "/" + name);

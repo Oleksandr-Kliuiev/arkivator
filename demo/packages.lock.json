@@ -90,8 +90,8 @@
       },
       "MimeKit.Core": {
         "type": "Transitive",
-        "resolved": "5.1.0",
-        "contentHash": "iL8Sf6xj6+0Zs0HiBHWhmmjufTKuthcn3HLj9PNLBOT7GjO7HKPAPuPk30EzakNYi0g1sCLSU36l2AT79V7hQg=="
+        "resolved": "5.2.0",
+        "contentHash": "70fuALKkNl9z/fpuRfIv7EkCsE27c649E0crdYlRiTBQiI5r/m55gDgoXMzi8XRO88s5D+6LOVsXoPkeODWvaQ=="
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
@@ -141,7 +141,7 @@
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.16, )",
-          "MimeKit.Core": "[5.1.0, )"
+          "MimeKit.Core": "[5.2.0, )"
         }
       }
     }

@@ -4,7 +4,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" Version="4.0.2" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
     <ProjectReference Include="../server/Arkiver.csproj" />
     <ProjectReference Include="../pilot/Arkiver.Pilot.csproj" />
   </ItemGroup>

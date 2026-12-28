@@ -41,7 +41,7 @@ public static class Endpoints
     // What the page itself loads. Office.js and the Microsoft sign-in window need more hosts,
     // and those are only known from a real Outlook: until IT has seen no reports there, this
     // policy only reports to the browser console. EnforceContentPolicy turns it on.
-    const string PagePolicy = "default-src 'none'; script-src 'self' https://appsforoffice.microsoft.com; " +
+    const string PagePolicy = "default-src 'none'; script-src 'self' https://officeapis.public.onecdn.static.microsoft; " +
         "style-src 'self'; img-src 'self'; connect-src 'self' https://login.microsoftonline.com; " +
         "frame-src https://login.microsoftonline.com; base-uri 'none'; object-src 'none'; form-action 'none'";
     // Never needed by the panel or by Office.js, so always refused.

@@ -1,4 +1,4 @@
-import { Problem, type Client, type HistoryFilter, type HistoryItem, type Result } from "./api";
+import { Problem, signInStopped, type Client, type HistoryFilter, type HistoryItem, type Phase, type Result } from "./api";
 
 type Hooks = {
   enter(): void;
@@ -64,7 +64,7 @@ export function archiveHistory(root: Document, api: Client, hooks: Hooks) {
     }
     status.textContent = hooks.describe(e);
     status.dataset.error = "true";
-    const login = e instanceof Problem && e.code === "sign_in";
+    const login = e instanceof Problem && signInStopped(e.code);
     retry.hidden = false;
     retry.textContent = login ? "Logg inn" : "Oppdater listen";
     retry.onclick = async () => {
@@ -128,6 +128,17 @@ export function archiveHistory(root: Document, api: Client, hooks: Hooks) {
     } catch (e) { if (current === revision) error(e); }
   }
 
+  function phases(list: Phase[]) {
+    const select = field("phase") as HTMLSelectElement;
+    select.length = 1; // "Alle faser"
+    for (const { id, name } of list) {
+      const option = root.createElement("option");
+      option.value = id;
+      option.textContent = name;
+      select.append(option);
+    }
+  }
+
   form.oninput = () => { clearList(); status.textContent = "Trykk «Vis treff» for å søke."; };
   form.onsubmit = event => {
     event.preventDefault();
@@ -150,5 +161,5 @@ export function archiveHistory(root: Document, api: Client, hooks: Hooks) {
     if (!active || history.hidden) void load();
   };
   btn("archive-tab").onclick = () => { if (active) { close(); hooks.leave(); } };
-  return { close, active: () => active, back: load };
+  return { close, phases, active: () => active, back: load };
 }

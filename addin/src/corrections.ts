@@ -1,4 +1,4 @@
-import { Problem, type Client, type MovePreview, type MoveResult } from "./api";
+import { Problem, signInStopped, type Client, type MovePreview, type MoveResult } from "./api";
 import { Pending, uuid } from "./pending";
 
 type Hooks = {
@@ -206,7 +206,7 @@ export function corrections(root: Document, api: Client, hooks: Hooks) {
     } catch (e) {
       if (current !== revision) return;
       const rejected = e instanceof Problem && (Object.hasOwn(messages, e.code) ||
-        ["conflict", "review", "account_changed", "sign_in", "invalid_request"].includes(e.code));
+        signInStopped(e.code) || ["conflict", "review", "account_changed", "busy", "invalid_request"].includes(e.code));
       if (rejected) { pending?.remove(id); identify(""); }
       error(e, !rejected);
     } finally { if (current === revision) working(false); }

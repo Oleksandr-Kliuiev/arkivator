@@ -7,7 +7,8 @@ const examples = [
   ["Revidert fremdriftsplan", "Ingrid Berg", "Uten nummer"],
   ["P22_1087 og P24 0150 • Samordning", "Kari Nilsen", "To prosjekter"],
   ["P26-9999 • Ny tegning", "Ingrid Berg", "Ukjent prosjekt"],
-  ["P22_1087 • Kontroll av fase", "Demo", "Flytting"]
+  ["P22_1087 • Kontroll av fase", "Demo", "Flytting"],
+  ["P22_1087 • Tegningspakke", "Kari Nilsen", "Stort vedlegg"]
 ];
 const select = el<HTMLSelectElement>("samples");
 examples.forEach(([, , label], i) => select.add(new Option(label, String(i))));
@@ -27,9 +28,13 @@ const inbox: Mailbox = {
       "Content-Type: multipart/mixed; boundary=Demo", "", "--Demo",
       "Content-Type: text/plain; charset=UTF-8", "", "Prøvemelding. Se vedlegget.", "--Demo",
       "Content-Type: text/plain; name=leveranse.txt", "Content-Disposition: attachment; filename=leveranse.txt",
-      "", "Eksempel fra ARE Arkiver.", "--Demo--", ""
+      "", "Eksempel fra ARE Arkiver.",
+      ...(id === "6" ? Array<string>(90000).fill("Tegning ".repeat(9)) : []), "--Demo--", ""
     ].join("\r\n");
-    return btoa(String.fromCharCode(...new TextEncoder().encode(message)));
+    let binary = "";
+    const bytes = new TextEncoder().encode(message);
+    for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
+    return btoa(binary);
   },
   onChange(refresh) { select.addEventListener("change", refresh); }
 };

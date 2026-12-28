@@ -33,6 +33,7 @@ function setup(subject = "SV: P22 1087", storage = "") {
   const api = {
     async session() { return owner; },
     canMove() { return false; },
+    phases() { return [{ id: "sales", name: "1-Salsfase" }, { id: "design", name: "2-Prosjekteringsfase" }]; },
     async resolve(code) { calls.push(code); return project(code); },
     async recent() { return {items:[],hasMore:false}; },
     async search() { return {items:[],hasMore:false}; },

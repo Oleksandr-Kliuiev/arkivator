@@ -10,7 +10,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <!-- Pin the patched transitive dependency used by the identity libraries. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageReference Include="MimeKit.Core" Version="5.1.0" />
+    <PackageReference Include="MimeKit.Core" Version="5.2.0" />
     <EmbeddedResource Include="manifest.xml" />
     <InternalsVisibleTo Include="Arkiver.Tests" />
   </ItemGroup>

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Arkiver · ARE</title>
+  <link rel="icon" href="/icon-32.png">
   <link rel="stylesheet" href="/panel.css">
   <!--OFFICE-->
   <script defer src="/app.js"></script>
@@ -29,9 +30,6 @@
         <label>Fase
           <select id="history-phase">
             <option value="">Alle faser</option>
-            <option value="sales">1-Salsfase</option>
-            <option value="design">2-Prosjekteringsfase</option>
-            <option value="purchase">3-Prosjektinnkjøp</option>
           </select>
         </label>
         <label>Arkivert dato
@@ -109,6 +107,10 @@
       </section>
       <button id="another" hidden>Til valgt e-post</button>
     </section>
+  </div>
+  <div id="transfer" hidden>
+    <progress id="transfer-bar" max="1" value="0" aria-label="Overføring av e-posten"></progress>
+    <span id="transfer-text"></span>
   </div>
   <button id="signin" hidden>Logg inn</button>
   <button id="check" hidden>Kontroller status</button>

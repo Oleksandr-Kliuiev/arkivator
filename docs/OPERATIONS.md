@@ -108,7 +108,7 @@ Last opp **den genererte** `ARE-Outlook.xml` via [Integrated apps i Microsoft 36
 
 ### Nettleserpolicy
 
-Outlook på nett er en offentlig side som henter panelet fra en intern adresse. Edge og Chrome krever tillatelse til det. Uten policy får brukeren et spørsmål, eller panelet blir tomt. Målingene står i [BROWSER_ACCESS.md](BROWSER_ACCESS.md) i kildekoden.
+Outlook på nett er en offentlig side som henter panelet fra en intern adresse. Edge og Chrome krever tillatelse til det. Uten policy får brukeren et spørsmål, eller panelet blir tomt. Målingene står i `docs/BROWSER_ACCESS.md` i kildekoden.
 
 | Policy | Verdi |
 | --- | --- |

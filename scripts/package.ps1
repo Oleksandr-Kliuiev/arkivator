@@ -63,7 +63,7 @@ try {
     } else { $publishOptions += '-p:RestoreSources=https://api.nuget.org/v3/index.json' }
     dotnet publish server/Arkiver.csproj @publishOptions -o $output
     if ($LASTEXITCODE) { throw 'Windows build failed.' }
-    Copy-Item -Path deploy/Manage-Arkiver.ps1,deploy/New-ArkiverConfig.ps1,deploy/New-ArkiverAppRegistration.ps1,deploy/Test-Client.ps1,deploy/ClientChecks.ps1,deploy/settings.example.json,server/manifest.xml,docs/OPERATIONS.md,docs/PILOT.md -Destination $build
+    Copy-Item -Path deploy/Manage-Arkiver.ps1,deploy/New-ArkiverConfig.ps1,deploy/New-ArkiverAppRegistration.ps1,deploy/Test-Client.ps1,deploy/ClientChecks.ps1,deploy/settings.example.json,server/manifest.xml,docs/OPERATIONS.md,docs/PILOT.md,docs/KLARGJORING.md -Destination $build
     Copy-Item -Path addin/src/help.html,addin/src/panel.css,server/wwwroot/icon-64.png -Destination $build
     if (Select-String -Path "$output/wwwroot/app.js" -SimpleMatch 'Fixture local-') { throw 'Demo login in service package.' }
 

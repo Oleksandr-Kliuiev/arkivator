@@ -66,6 +66,21 @@ public sealed class PlacementTests : Fixture
     }
 
     [Theory]
+    [InlineData("P24_0150 Annet/1-Salsfase/")]
+    [InlineData("P22_1087 Eksempel/")]
+    [InlineData("P22_1087 Eksempel/1-Salsfase/mer/")]
+    [InlineData("../P22_1087 Eksempel/")]
+    public async Task ARecordThatDoesNotNameItsOwnProjectAndPhaseIsNeverTrusted(string folder)
+    {
+        // The file is in place with the right content. Only the recorded path is wrong.
+        var saved = await Save(Mail());
+        var record = Db.Get(saved.Id)!;
+        Db.Record(record with { Relative = folder.Replace('/', Path.DirectorySeparatorChar) + Path.GetFileName(saved.Path) }, false);
+        Assert.Equal("review", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, saved.Id, Ct))).Code);
+        Assert.Empty(new ArchiveHistory(Db, Catalog).Read(Alice, new(), Ct).Items);
+    }
+
+    [Theory]
     [InlineData("P22_1087 Navn", Code)]
     [InlineData("p22-1087", Code)]
     [InlineData("P22 1087-Navn", Code)]

@@ -60,4 +60,21 @@ foreach ($bad in 'http://test.invalid','https://test.invalid/extra','https://tes
     try { $null = Invoke-ArkiverClientChecks ([uri]$bad) $reply } catch { $rejected = $true }
     if (!$rejected -or $seen.Count) { throw 'Invalid origin must be rejected before any requests.' }
 }
+# Browser policies: the outcomes measured in Edge 159 and Chromium 156, see docs/BROWSER_ACCESS.md.
+$all = $ArkiverOutlookOrigins
+$cases = @(
+    @{ Expect = 'Not set'; Policy = @{} }
+    @{ Expect = 'Not set'; Policy = @{ LocalNetworkAccessPermissionsPolicyDefaultEnabled = 1 } }
+    @{ Expect = 'Not set'; Policy = @{ LocalNetworkAccessAllowedForUrls = @('https://arkiver.example.invalid'); LocalNetworkAccessPermissionsPolicyDefaultEnabled = 1 } }
+    @{ Expect = 'Direct frame only'; Policy = @{ LocalNetworkAccessAllowedForUrls = $all } }
+    @{ Expect = 'Allowed'; Policy = @{ LocalNetworkAccessAllowedForUrls = $all; LocalNetworkAccessPermissionsPolicyDefaultEnabled = 1 } }
+    @{ Expect = 'Allowed'; Policy = @{ LocalNetworkAllowedForUrls = @('[*.]office.com','[*.]office365.com','https://outlook.cloud.microsoft:443/'); LocalNetworkAccessPermissionsPolicyDefaultEnabled = 1 } }
+    @{ Expect = 'Set for some Outlook addresses'; Policy = @{ LocalNetworkAccessAllowedForUrls = @($all[0]); LocalNetworkAccessPermissionsPolicyDefaultEnabled = 1 } }
+    @{ Expect = 'Blocked'; Policy = @{ LocalNetworkBlockedForUrls = @('*'); LocalNetworkAccessAllowedForUrls = $all } }
+    @{ Expect = 'Allowed by a temporary policy'; Policy = @{ LocalNetworkAccessRestrictionsTemporaryOptOut = 1 } }
+)
+foreach ($case in $cases) {
+    $actual = Get-ArkiverFrameAccess $case.Policy
+    if ($actual -cne $case.Expect) { throw "Browser policy: expected '$($case.Expect)', got '$actual'." }
+}
 Write-Output 'Offline client check passed. Eight public resources, 11 protected calls, seven bad responses and three bad origins.'

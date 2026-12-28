@@ -106,6 +106,19 @@ For å sjekke at mappen er synlig for den innloggede Windows-brukeren, legg til 
 
 Last opp **den genererte** `ARE-Outlook.xml` via [Integrated apps i Microsoft 365](https://learn.microsoft.com/en-us/office/dev/add-ins/publish/publish). Velg kun pilotgruppen. Tjenesten tilbyr også den ferdige filen på `/manifest.xml`. Ikke last opp malen som har `__ORIGIN__` i adressene. Godkjenn full utrulling først etter [pilotkontroll](PILOT.md).
 
+### Nettleserpolicy
+
+Outlook på nett er en offentlig side som henter panelet fra en intern adresse. Edge og Chrome krever tillatelse til det. Uten policy får brukeren et spørsmål, eller panelet blir tomt. Målingene står i [BROWSER_ACCESS.md](BROWSER_ACCESS.md) i kildekoden.
+
+| Policy | Verdi |
+| --- | --- |
+| `LocalNetworkAccessAllowedForUrls` | Liste: `https://outlook.office.com`, `https://outlook.office365.com`, `https://outlook.cloud.microsoft`. Det er adressene til Outlook, ikke til Arkiver. |
+| `LocalNetworkAccessPermissionsPolicyDefaultEnabled` | `1`. Nødvendig hvis Outlook legger panelet i flere rammer. Krever omstart av nettleseren og versjon 146 eller nyere. |
+
+Sett dem med gruppepolicy eller Intune for `SOFTWARE\Policies\Microsoft\Edge` og `SOFTWARE\Policies\Google\Chrome`. Listen er en undernøkkel med verdiene `1`, `2` og `3` som tekst. Kontroller i `edge://policy`. `Test-Client.ps1` leser registeret og viser `PanelInEdge` og `PanelInChrome`. `Allowed` er riktig. Policyer fra skyen kan mangle i registeret.
+
+De tre Outlook-adressene kan da nå det interne nettet uten å spørre, og den andre policyen gjelder hele nettleseren. IT avgjør om det er akseptabelt. Policyene gjelder ikke ny Outlook for Windows. Prøv den klienten for seg.
+
 ### Innholdspolicy
 
 Panelet sender en `Content-Security-Policy`. I pilotperioden er den fulle versjonen bare rapporterende: avvik vises i nettleserens konsoll, og ingenting blokkeres. Office.js kan trenge flere adresser i en virkelig Outlook-klient, og de kan bare finnes der. Når prøvene i alle tre klienter ikke gir avvik, sett `EnforceContentPolicy` til `true` og start tjenesten på nytt.

@@ -74,3 +74,57 @@ function Invoke-ArkiverClientChecks {
     }
     [pscustomobject]@{ ManifestVersion = $manifest; AnonymousDenied = $denied }
 }
+
+# Edge and Chrome keep a public page from loading a frame from the internal network. Outlook on
+# the web is such a page and the panel is such a frame. These policies name Outlook's own
+# addresses, not the address of Arkiver. They do not apply to the new Outlook for Windows.
+$ArkiverOutlookOrigins = 'https://outlook.office.com','https://outlook.office365.com','https://outlook.cloud.microsoft'
+
+function Test-ArkiverPolicyMatch([string]$Address,[string[]]$Patterns) {
+    $name = ([uri]$Address).Host
+    foreach ($pattern in $Patterns) {
+        $wanted = ($pattern -replace '^https://','').TrimEnd('/') -replace ':443$',''
+        if ($wanted -eq '*' -or $wanted -eq $name) { return $true }
+        if ($wanted.StartsWith('[*.]')) {
+            $domain = $wanted.Substring(4)
+            if ($name -eq $domain -or $name.EndsWith('.' + $domain)) { return $true }
+        }
+    }
+    return $false
+}
+
+# "Allowed": also when Outlook nests its frames. "Direct frame only": a nested frame is refused.
+function Get-ArkiverFrameAccess([hashtable]$Policy) {
+    if ($Policy['LocalNetworkAccessRestrictionsTemporaryOptOut'] -eq 1) { return 'Allowed by a temporary policy' }
+    $open = 0
+    foreach ($address in $ArkiverOutlookOrigins) {
+        if (Test-ArkiverPolicyMatch $address $Policy['LocalNetworkBlockedForUrls']) { return 'Blocked' }
+        if (Test-ArkiverPolicyMatch $address $Policy['LocalNetworkAllowedForUrls']) { $open++; continue }
+        if (Test-ArkiverPolicyMatch $address $Policy['LocalNetworkAccessBlockedForUrls']) { return 'Blocked' }
+        if (Test-ArkiverPolicyMatch $address $Policy['LocalNetworkAccessAllowedForUrls']) { $open++ }
+    }
+    if ($open -eq 0) { return 'Not set' }
+    if ($open -lt $ArkiverOutlookOrigins.Count) { return 'Set for some Outlook addresses' }
+    if ($Policy['LocalNetworkAccessPermissionsPolicyDefaultEnabled'] -eq 1) { return 'Allowed' }
+    return 'Direct frame only'
+}
+
+# Policies from the cloud may be missing in the registry: edge://policy shows all of them.
+function Read-ArkiverBrowserPolicy([string]$Browser) {
+    $key = @{ Edge = 'Microsoft\Edge'; Chrome = 'Google\Chrome' }[$Browser]
+    $found = @{}
+    foreach ($hive in 'HKCU:','HKLM:') {   # The machine policy wins, so it is read last.
+        $path = "$hive\SOFTWARE\Policies\$key"
+        if (!(Test-Path -LiteralPath $path)) { continue }
+        foreach ($name in 'LocalNetworkAccessRestrictionsTemporaryOptOut','LocalNetworkAccessPermissionsPolicyDefaultEnabled') {
+            $value = (Get-ItemProperty -LiteralPath $path).PSObject.Properties[$name]
+            if ($value) { $found[$name] = $value.Value }
+        }
+        foreach ($name in 'LocalNetworkBlockedForUrls','LocalNetworkAllowedForUrls','LocalNetworkAccessBlockedForUrls','LocalNetworkAccessAllowedForUrls') {
+            if (!(Test-Path -LiteralPath "$path\$name")) { continue }
+            $list = Get-Item -LiteralPath "$path\$name"
+            $found[$name] = @($list.GetValueNames() | ForEach-Object { [string]$list.GetValue($_) })
+        }
+    }
+    return $found
+}

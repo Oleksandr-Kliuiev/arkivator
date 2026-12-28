@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /addin
+    schedule: { interval: weekly }
+    groups: { npm: { patterns: ["*"], update-types: [minor, patch] } }
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly }
+    groups: { nuget: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # The service stays on the long-term release of .NET.
+      - dependency-name: "Microsoft.*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

@@ -32,6 +32,13 @@ $send = {
     Invoke-WebRequest @request
 }
 $checks = Invoke-ArkiverClientChecks $Origin $send
+$frames = [ordered]@{}
+foreach ($browser in 'Edge','Chrome') {
+    $frames[$browser] = if ($IsWindows) { Get-ArkiverFrameAccess (Read-ArkiverBrowserPolicy $browser) } else { 'Not checked' }
+}
+if ($IsWindows -and $frames.Edge -ne 'Allowed') {
+    Write-Warning "Edge may refuse the panel in Outlook on the web (policy: $($frames.Edge)). See 'Nettleserpolicy' in OPERATIONS.md."
+}
 $folderResult = 'Not checked'
 if ($FolderPath) {
     if (!(Test-Path -LiteralPath $FolderPath -PathType Container)) { throw 'Folder is not accessible to this Windows user.' }
@@ -51,6 +58,8 @@ $report = [pscustomobject]@{
     AnonymousCorrections = 'Denied'
     AnonymousHistoryAndCheck = 'Denied'
     Folder = $folderResult
+    PanelInEdge = $frames.Edge
+    PanelInChrome = $frames.Chrome
     OutlookAndSignInVerified = $false
     Pending = 'Open the actual add-in, sign in and archive a synthetic message in each Outlook client.'
 }

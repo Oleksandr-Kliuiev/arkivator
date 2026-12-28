@@ -31,7 +31,13 @@ Ett ark for ARE og IT. Alt under kan forberedes før noen kobler seg til. Når p
 | Største e-post som skal kunne arkiveres | 25 MB | |
 | Hvor lenge skal registeret og sikkerhetskopiene beholdes? | Så lenge arkivet er i bruk. | |
 
-@@LNA@@
+## 3. Panelet må få åpnes fra en intern adresse
+
+Edge og Chrome stopper en offentlig side som vil hente innhold fra det interne nettet. Outlook på nett er en slik side, og Arkiver ligger internt. Det hjelper ikke at adressen virker i en egen fane.
+
+- **Outlook på nett:** IT setter to policyer i Edge og Chrome. Verdiene står i [driftsveiledningen](OPERATIONS.md) under «Nettleserpolicy».
+- **Ny Outlook for Windows:** disse policyene gjelder ikke der. Programmet avgjør selv. Prøv denne klienten først av alle. Hvis panelet er tomt, må ARE velge mellom klassisk Outlook og nettleser i piloten, eller en annen publisering av tjenesten.
+- **Klassisk Outlook:** ikke undersøkt. Prøves på stedet.
 
 ## 4. Rekkefølge første dag
 
@@ -43,12 +49,12 @@ Stopp ved første punkt som ikke går, og avklar årsaken før neste.
 | 2 | `New-ArkiverAppRegistration.ps1`, først uten og så med `-Apply` | ClientId og ApiId er notert, og samtykket gjelder to brukere. |
 | 3 | `New-ArkiverConfig.ps1`, deretter `Check`, `Register` og `Start` | `Diagnose` viser `NeedsAttention: False`. |
 | 4 | `Test-Client.ps1` fra kontoret og via VPN | Begge rapportene er lagret uten feil. |
-| 5 | Panelet åpnes i Outlook på nett | Panelet viser prosjektet. Et tomt panel tyder på punkt 3 over. |
+| 5 | Panelet åpnes i ny Outlook, deretter i Outlook på nett | Panelet viser knappen for innlogging eller prosjektet. Et tomt panel tyder på punkt 3 over. |
 | 6 | Innlogging | Panelet slutter å be om innlogging. En kode som `AADSTS65001` gis til Entra-administratoren. |
 | 7 | Én mottatt og én sendt e-post med vedlegg | Filen åpnes fra mappen, og vedlegget er likt originalen. |
 | 8 | Samme e-post fra den andre brukeren | «Allerede arkivert», fortsatt én fil. |
 | 9 | Bruker uten tilgang | Prosjektet vises ikke. |
-| 10 | Punkt 5–8 i ny Outlook og klassisk Outlook | Resultatene er ført i `Resultater.csv`. |
+| 10 | Punkt 6–8 i de to andre klientene | Resultatene er ført i `Resultater.csv`. |
 
 **Svar i panelet «Du er logget inn, men arkivet godtok ikke innloggingen»** betyr at Entra utstedte et token som tjenesten avviser. Kontroller at `requestedAccessTokenVersion` er 2, og at TenantId, ApiId og ClientId i konfigurasjonen er de samme som i Entra.
 

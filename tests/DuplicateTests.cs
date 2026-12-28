@@ -38,7 +38,7 @@ public sealed class DuplicateTests : Fixture
         Assert.Equal("duplicate",result!.State);
         Assert.Equal(original.Path,result.Path);
         Assert.Equal("2-Prosjekteringsfase",result.PhaseName);
-        Assert.Equal(result,await Store.Status(Bob,id));
+        Assert.Equal(result,await Store.Status(Bob, id, Ct));
         Assert.Equal(result,await Store.CheckDuplicate(Bob,id,check,Ct));
         Assert.Equal("not_found",(await Assert.ThrowsAsync<ArchiveProblem>(() =>
             Store.CheckDuplicate(Alice,id,check,Ct))).Code);
@@ -98,7 +98,7 @@ public sealed class DuplicateTests : Fixture
         Assert.Equal(Mail(),File.ReadAllBytes(Assert.Single(Files())));
         Assert.Empty(Files("*.part"));
         Assert.Empty(Db.Unfinished());
-        Assert.Equal(result,await Store.Status(Bob,id));
+        Assert.Equal(result,await Store.Status(Bob, id, Ct));
         Assert.Single(new ArchiveHistory(Db,Catalog).Read(Bob,new(),Ct).Items);
 
         // The same request again, and its early check, lead back to the same receipt.

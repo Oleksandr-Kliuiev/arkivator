@@ -25,7 +25,7 @@ public abstract class Fixture : IDisposable
             [new(Alice, [Code]), new(Bob, [Code])], 4096);
         S.Validate();
         ProjectDir = Path.Combine(dirs, Code + " Eksempel");
-        foreach (var phase in ProjectCatalog.Phases) Directory.CreateDirectory(Path.Combine(ProjectDir, phase.Name));
+        foreach (var phase in ProjectCatalog.StandardPhases) Directory.CreateDirectory(Path.Combine(ProjectDir, phase.Name));
         Directory.CreateDirectory(Path.Combine(dirs, "P22_10870 Kontroll"));
         Catalog = new(S);
         Db = new(S);

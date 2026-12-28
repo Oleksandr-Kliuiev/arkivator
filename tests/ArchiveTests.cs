@@ -94,8 +94,8 @@ public sealed class ArchiveTests : Fixture
         var id = Guid.NewGuid();
         var saved = await Save(Mail(),id);
         Assert.Equal(saved,await Save(Mail(),id));
-        Assert.Equal(saved,await Store.Status(Alice,id));
-        await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Bob,id));
+        Assert.Equal(saved,await Store.Status(Alice, id, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Bob, id, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail(),id,Bob));
         await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail(),id,phase:"design"));
         await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail("new@are"),id));
@@ -140,12 +140,12 @@ public sealed class ArchiveTests : Fixture
         var record = Db.Get(result.Id)!;
         Db.Record(record with {State = "pending"},false);
         await Store.Recover();
-        Assert.Equal(result,await Store.Status(Alice,result.Id));
+        Assert.Equal(result,await Store.Status(Alice, result.Id, TestContext.Current.CancellationToken));
         File.WriteAllText(Assert.Single(Files()),"changed");
         Db.Record(record with {State = "pending"},false);
         await Store.Recover();
         Assert.Equal("review",Db.Get(result.Id)!.State);
-        await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice,result.Id));
+        await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, result.Id, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail()));
         Assert.Equal("changed",File.ReadAllText(Assert.Single(Files())));
     }

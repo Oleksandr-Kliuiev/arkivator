@@ -42,7 +42,7 @@ public sealed class CorrectionTests : Fixture
         Assert.Equal("design", Assert.Single(preview.Targets).Id);
         Assert.Equal(404, (await Assert.ThrowsAsync<ArchiveProblem>(() =>
             op.Move(Bob, Guid.NewGuid(), To(preview, "purchase"), Ct))).Status);
-        await Assert.ThrowsAsync<ArchiveProblem>(() => op.Status(Bob, id));
+        await Assert.ThrowsAsync<ArchiveProblem>(() => op.Status(Bob, id, Ct));
         await Assert.ThrowsAsync<ArchiveProblem>(() => op.Move(Bob, Guid.NewGuid(), To(preview, Phase), Ct));
         var result = await op.Move(Bob, Guid.NewGuid(), To(preview), Ct);
         Assert.Equal("moved", result.State);
@@ -50,7 +50,7 @@ public sealed class CorrectionTests : Fixture
         Assert.Throws<ArchiveProblem>(() => op.MoveStatus(Alice, result.Id));
         Assert.Throws<ArchiveProblem>(() => Store.MoveStatus(Bob, result.Id));
         Assert.Throws<ArchiveProblem>(() => Operator("sales", "purchase").MoveStatus(Bob, result.Id));
-        Assert.Equal("2-Prosjekteringsfase", (await op.Status(Alice, id)).PhaseName);
+        Assert.Equal("2-Prosjekteringsfase", (await op.Status(Alice, id, Ct)).PhaseName);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class CorrectionTests : Fixture
         var other = await op.Save(Bob, Guid.NewGuid(), Code, Phase, new MemoryStream(Mail()), Ct);
         Assert.True(s.CanMove(Bob));
         Assert.False(other.CanMove);
-        Assert.False((await op.Status(Bob, other.Id)).CanMove);
+        Assert.False((await op.Status(Bob, other.Id, Ct)).CanMove);
         Assert.Equal(404, (await Assert.ThrowsAsync<ArchiveProblem>(() => op.PreviewMove(Bob, first.Id, Ct))).Status);
         await Assert.ThrowsAsync<ArchiveProblem>(() => op.Move(Bob, Guid.NewGuid(),
             new(other.Id, Phase, "design", Guid.Empty), Ct));
@@ -86,7 +86,7 @@ public sealed class CorrectionTests : Fixture
         Assert.Contains("moved", outcomes);
         Assert.Contains("stale_move", outcomes);
         Assert.Equal(Mail(), File.ReadAllBytes(Assert.Single(Files())));
-        Assert.NotEqual(receipt.Path, (await op.Status(Alice, receipt.Id)).Path);
+        Assert.NotEqual(receipt.Path, (await op.Status(Alice, receipt.Id, Ct)).Path);
         Assert.Empty(Db.PendingMoves());
     }
 
@@ -102,8 +102,8 @@ public sealed class CorrectionTests : Fixture
         Assert.Equal("moved", result.State);
         Assert.Equal(Phase, Db.Get(first.Id)!.Requested);
         Assert.Equal("purchase", Db.Get(other.Id)!.Requested);
-        var moved = await op.Status(Alice, first.Id);
-        Assert.Equal(moved.Path, (await op.Status(Bob, other.Id)).Path);
+        var moved = await op.Status(Alice, first.Id, Ct);
+        Assert.Equal(moved.Path, (await op.Status(Bob, other.Id, Ct)).Path);
         Assert.Equal(moved.Path, (await Save(data, first.Id)).Path);
         Assert.Equal(moved.Path, (await Save(data, actor: Bob)).Path);
         Assert.Equal(data, File.ReadAllBytes(Assert.Single(Files())));
@@ -127,7 +127,7 @@ public sealed class CorrectionTests : Fixture
         var limited = Policy("sales");
         var folders = new ProjectCatalog(limited);
         var store = new Archive(limited, folders, Db, NullLogger<Archive>.Instance);
-        await Assert.ThrowsAsync<ArchiveProblem>(() => store.Status(Bob, id));
+        await Assert.ThrowsAsync<ArchiveProblem>(() => store.Status(Bob, id, Ct));
         Assert.Empty(new ArchiveHistory(Db, folders).Read(Bob, new(), Ct).Items);
         Assert.Empty(folders.Recent(Bob, Db.RecentUses(Bob), TestContext.Current.CancellationToken).Items);
     }
@@ -194,7 +194,7 @@ public sealed class CorrectionTests : Fixture
         if (location is "target" or "wrong-hash" or "revoked") File.Move(source, target);
         if (location == "wrong-hash") File.WriteAllText(target, "changed");
         var files = Files();
-        Assert.Equal("review", (await Assert.ThrowsAsync<ArchiveProblem>(() => op.Status(Alice, id))).Code);
+        Assert.Equal("review", (await Assert.ThrowsAsync<ArchiveProblem>(() => op.Status(Alice, id, Ct))).Code);
         Assert.Empty(Db.RecentUses(Alice));
         var checker = location == "revoked" ? Store : op;
         await checker.Recover();
@@ -212,7 +212,7 @@ public sealed class CorrectionTests : Fixture
         }
         else
         {
-            var result = await op.Status(Alice, id);
+            var result = await op.Status(Alice, id, Ct);
             Assert.Equal(expected == "moved" ? "2-Prosjekteringsfase" : "1-Salsfase", result.PhaseName);
         }
     }

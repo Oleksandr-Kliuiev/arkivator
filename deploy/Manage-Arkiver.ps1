@@ -2,10 +2,11 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Check','Diagnose','Review','Release','Access','Manifest','Register','Start','Stop','Remove')]
+    [ValidateSet('Check','Diagnose','Review','Release','Backup','Access','Manifest','Register','Start','Stop','Remove')]
     [string]$Action,
     [string]$Config,
     [string]$OutputFile,
+    [string]$OutputFolder,
     [string]$OperationId
 )
 Set-StrictMode -Version Latest
@@ -20,16 +21,27 @@ function Set-Recovery {
     if ($LASTEXITCODE) { throw 'Could not set the recovery actions of the service.' }
 }
 
-if ($Action -in 'Manifest','Check','Register','Access','Diagnose','Review','Release') {
+if ($Action -in 'Manifest','Check','Register','Access','Diagnose','Review','Release','Backup') {
     if (!$Config) { throw 'A local configuration path is required.' }
     $Config = (Resolve-Path -LiteralPath $Config).Path
-    if ($Action -in 'Review','Release') {
+    if ($Action -in 'Review','Release','Backup') {
         if (!$IsWindows -or $Config.StartsWith('\\')) { throw 'Run this locally on the Windows server.' }
         if ($Action -eq 'Review') {
             # Names archived files, which hold sender and subject. Keep the output inside IT.
             $json = & $exe --review $Config
             if ($LASTEXITCODE -notin 0,2 -or !$json) { throw 'Cannot read configuration or the ledger.' }
             $json | ConvertFrom-Json
+            return
+        }
+        if ($Action -eq 'Backup') {
+            # The service may keep running. Copy the ledger first and the project files after it.
+            if (!$OutputFolder -or ![IO.Path]::IsPathFullyQualified($OutputFolder) -or
+                (Test-Path -LiteralPath $OutputFolder)) { throw 'Specify a new local folder with -OutputFolder.' }
+            if ($PSCmdlet.ShouldProcess($OutputFolder,'Copy the ledger')) {
+                $json = & $exe --backup $Config $OutputFolder
+                if ($LASTEXITCODE -or !$json) { throw 'Could not copy the ledger.' }
+                $json | ConvertFrom-Json
+            }
             return
         }
         if ($OperationId -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {
@@ -59,6 +71,13 @@ if ($Action -in 'Manifest','Check','Register','Access','Diagnose','Review','Rele
     $options = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json
     if ($Action -in 'Check','Register','Access') {
         $names = [ordered]@{ sales = '1-Salsfase'; design = '2-Prosjekteringsfase'; purchase = '3-Prosjektinnkjøp' }
+        if ($options.PSObject.Properties['Phases'] -and $null -ne $options.Phases) {
+            $names = [ordered]@{}
+            foreach ($entry in $options.Phases) {
+                if ($names.Contains($entry.Id)) { throw "Phase $($entry.Id) is listed twice." }
+                $names[$entry.Id] = $entry.Name
+            }
+        }
         $matrix = foreach ($grant in $options.Grants) {
             $assignments = @{}
             foreach ($code in $grant.Projects) { $assignments[$code] = @($names.Keys) }
@@ -130,7 +149,7 @@ if ($Action -in 'Check','Register') {
     $directories = Get-ChildItem -LiteralPath $options.ProjectRoot -Directory
     $codes = $matrix | Where-Object Granted | Select-Object -ExpandProperty Project -Unique
     foreach ($code in $codes) {
-        $items = @($directories | Where-Object { $_.Name -match ('^' + [regex]::Escape($code) + '($|[ _-])') })
+        $items = @($directories | Where-Object { $_.Name -match ('^' + [regex]::Escape($code).Replace('_','[ _-]') + '($|[ _-])') })
         if ($items.Count -ne 1 -or ($items[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw "Missing, linked or ambiguous project $code."
         }

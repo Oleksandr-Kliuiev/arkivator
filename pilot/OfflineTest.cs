@@ -43,7 +43,7 @@ public static class OfflineTest
             var projects = Directory.CreateDirectory(Path.Combine(root, "projects")).FullName;
             var ledger = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
             var project = Path.Combine(projects, series.Project + " Test");
-            foreach (var p in ProjectCatalog.Phases) Directory.CreateDirectory(Path.Combine(project, p.Name));
+            foreach (var p in ProjectCatalog.StandardPhases) Directory.CreateDirectory(Path.Combine(project, p.Name));
             Directory.CreateDirectory(Path.Combine(projects, series.Project + "0 Kontroll"));
             var settings = new Settings(projects, ledger, "https://test.invalid", Guid.NewGuid(),
                 Guid.NewGuid(), Guid.NewGuid(), [

@@ -12,5 +12,6 @@
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="MimeKit.Core" Version="5.1.0" />
     <EmbeddedResource Include="manifest.xml" />
+    <InternalsVisibleTo Include="Arkiver.Tests" />
   </ItemGroup>
 </Project>

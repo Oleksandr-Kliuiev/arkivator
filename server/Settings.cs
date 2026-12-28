@@ -6,8 +6,9 @@ namespace Arkiver;
 public sealed record Grant(Guid UserId, string[] Projects,
     Dictionary<string, string[]>? PhaseAccess = null, string[]? MoveProjects = null)
 {
-    public bool Valid()
+    public bool Valid(Phase[]? known = null)
     {
+        known ??= ProjectCatalog.StandardPhases;
         if (UserId == Guid.Empty || Projects is null ||
             (Projects.Length == 0 && (PhaseAccess?.Count ?? 0) == 0) ||
             Projects.Distinct().Count() != Projects.Length ||
@@ -19,7 +20,7 @@ public sealed record Grant(Guid UserId, string[] Projects,
         return PhaseAccess == null || PhaseAccess.All(pair =>
             ProjectCatalog.IsCode(pair.Key) && !Projects.Contains(pair.Key) &&
             pair.Value is { Length: > 0 } && pair.Value.Distinct().Count() == pair.Value.Length &&
-            pair.Value.All(id => ProjectCatalog.Phases.Any(phase => phase.Id == id)));
+            pair.Value.All(id => known.Any(phase => phase.Id == id)));
     }
 
     public bool Allows(string project, string? phase) =>
@@ -39,8 +40,15 @@ public sealed record Settings(
     long MaxBytes = 26214400,
     string? CertificateThumbprint = null,
     string? NetworkRoot = null,
-    long ReserveBytes = 16777216)
+    long ReserveBytes = 16777216,
+    Phase[]? Phases = null,
+    bool EnforceContentPolicy = false)
 {
+    // Phase folders in the order the panel shows them. The ID is stored in the ledger and
+    // in PhaseAccess, so a folder can get another name while its ID stays.
+    [JsonIgnore]
+    public Phase[] PhaseList => Phases ?? ProjectCatalog.StandardPhases;
+
     public static Settings Load(string path)
     {
         var publicFolder = Path.Combine(AppContext.BaseDirectory, "wwwroot");
@@ -75,9 +83,9 @@ public sealed record Settings(
     {
         if (MaxBytes is < 1024 or > 104857600 || ReserveBytes is < 0 or > 1099511627776 || TenantId == Guid.Empty || ClientId == Guid.Empty ||
             ApiId == Guid.Empty || ClientId == ApiId || Grants.Length == 0 ||
-            Grants.Any(g => g == null || !g.Valid()) ||
+            !ValidPhases(PhaseList) || Grants.Any(g => g == null || !g.Valid(PhaseList)) ||
             Grants.Select(g => g.UserId).Distinct().Count() != Grants.Length)
-            throw new InvalidDataException("Check IDs, size limit and explicit per-user project grants.");
+            throw new InvalidDataException("Check IDs, size limit, phase folders and explicit per-user project grants.");
         if (NetworkRoot != null)
         {
             var segments = NetworkRoot.Split('\\');
@@ -100,6 +108,15 @@ public sealed record Settings(
         if (Contains(ProjectRoot, LedgerDirectory) || Contains(LedgerDirectory, ProjectRoot))
             throw new InvalidDataException("Project and ledger directories must be separate.");
     }
+
+    // Checked with the Windows rules on every system: the names are folders on NTFS.
+    static bool ValidPhases(Phase[] phases) =>
+        phases is { Length: > 0 and <= 20 } && phases.All(p => p is { Id: not null, Name: not null } &&
+            p.Id.Length is > 0 and <= 32 && p.Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') &&
+            p.Name.Length is > 0 and <= 100 && p.Name == p.Name.Trim() && !p.Name.EndsWith('.') &&
+            !p.Name.Any(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c)) && p.Name[0] != '.') &&
+        phases.Select(p => p.Id).Distinct().Count() == phases.Length &&
+        phases.Select(p => p.Name.Normalize()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == phases.Length;
 
     static bool Contains(string root, string path) =>
         (path + Path.DirectorySeparatorChar).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

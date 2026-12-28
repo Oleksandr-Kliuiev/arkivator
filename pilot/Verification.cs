@@ -21,10 +21,9 @@ public static class Verification
         var samples = series.Cases();
         var root = LocalFiles.Folder(directory);
         var folder = Path.GetFileName(root);
-        if (!folder.StartsWith(series.Project, StringComparison.OrdinalIgnoreCase) ||
-            (folder.Length > 8 && !" -_".Contains(folder[8]))) throw new InvalidDataException("project");
+        if (ProjectCatalog.DirectoryCode(folder) != series.Project) throw new InvalidDataException("project");
         var files = new List<(Phase Phase, string Path)>();
-        foreach (var phase in ProjectCatalog.Phases)
+        foreach (var phase in ProjectCatalog.StandardPhases)
         {
             var dir = LocalFiles.Folder(Path.Combine(root, phase.Name));
             foreach (var path in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))

@@ -2,9 +2,10 @@ using Arkiver;
 using System.Security.Cryptography.X509Certificates;
 
 const string usage = "Usage: Arkiver --config|--check|--diagnose|--validate-settings|--review <absolute JSON file>" +
-    " or Arkiver --release <absolute JSON file> <operation ID>";
-if (args.Length != (args is ["--release", ..] ? 3 : 2) || !Path.IsPathFullyQualified(args[1]) ||
-    args[0] is not ("--config" or "--check" or "--diagnose" or "--validate-settings" or "--review" or "--release"))
+    " or Arkiver --release <absolute JSON file> <operation ID>" +
+    " or Arkiver --backup <absolute JSON file> <new absolute folder>";
+if (args.Length != (args is ["--release" or "--backup", ..] ? 3 : 2) || !Path.IsPathFullyQualified(args[1]) ||
+    args[0] is not ("--config" or "--check" or "--diagnose" or "--validate-settings" or "--review" or "--release" or "--backup"))
     throw new InvalidOperationException(usage);
 // Our own validation texts and JSON positions name no file or person. Other messages can.
 static string Reason(Exception e) =>
@@ -64,11 +65,16 @@ if (args[0] is "--diagnose" or "--validate-settings")
     return;
 }
 
-if (args[0] is "--review" or "--release")
+if (args[0] is "--review" or "--release" or "--backup")
 {
     try
     {
         var config = Settings.Load(args[1]);
+        if (args[0] == "--backup")
+        {
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(LocalBackup.Write(config, args[2])));
+            return;
+        }
         if (args[0] == "--review")
         {
             // Exit code 2 while anything still waits for a person.

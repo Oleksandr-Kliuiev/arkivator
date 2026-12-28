@@ -30,6 +30,7 @@ public sealed partial class Ledger
 
     public ArchiveMove? GetMove(Guid id) => Moves("id=@id", ("id", id)).SingleOrDefault();
     public List<ArchiveMove> PendingMoves() => Moves("state='pending'");
+    internal List<ArchiveMove> MovesInReview() => Moves("state='review' ORDER BY rowid");
 
     public bool MoveBlocked(string project, string digest) =>
         Moves("project=@project AND digest=@digest AND state IN ('pending','review')",
@@ -53,7 +54,7 @@ public sealed partial class Ledger
             VALUES (@id,@operation,@actor,@project,@digest,@source,@target,@old,@new,@revision,@state)
             """ : """
             UPDATE archive_moves SET state=@state,finished=CURRENT_TIMESTAMP
-            WHERE id=@id AND operation=@operation AND state='pending'
+            WHERE id=@id AND operation=@operation AND state IN ('pending','review')
             """, ("id", m.Id), ("operation", m.OperationId), ("actor", m.Actor), ("project", m.Project),
             ("digest", m.Digest), ("source", m.SourcePhase), ("target", m.TargetPhase), ("old", m.SourcePath),
             ("new", m.TargetPath), ("revision", m.Revision), ("state", state));

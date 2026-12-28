@@ -22,9 +22,24 @@ public sealed partial class Ledger : IDisposable
         connectionString = new SqliteConnectionStringBuilder {
             DataSource = Path.Combine(dir, "arkiver.sqlite"), Pooling = false, DefaultTimeout = 5
         }.ToString();
-        using var db = Open();
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = """
+        try
+        {
+            using var db = Open();
+            Upgrade(db);
+            Remember(db, settings.PhaseList);
+        }
+        catch
+        {
+            exclusive.Dispose();
+            throw;
+        }
+    }
+
+    // One entry per schema version. PRAGMA user_version counts the entries a ledger has been
+    // through. Never edit an entry that has shipped: add the next one. The first also fits
+    // ledgers from before 0.9.0, which hold these tables and the number zero.
+    static readonly string[] Schema = [
+        """
             CREATE TABLE IF NOT EXISTS operations(
                 id TEXT PRIMARY KEY, actor TEXT NOT NULL, project TEXT NOT NULL,
                 requested TEXT NOT NULL, phase TEXT NOT NULL, mail_key TEXT NOT NULL,
@@ -53,8 +68,43 @@ public sealed partial class Ledger : IDisposable
                 WHERE outcome IN ('ready','duplicate');
             CREATE INDEX IF NOT EXISTS recent_projects ON audit(actor,project,phase)
                 WHERE outcome IN ('ready','duplicate');
-            """;
-        cmd.ExecuteNonQuery();
+        """,
+        // A copy of the ledger is checked without the settings file, so it names its own folders.
+        """
+            CREATE TABLE phases(id TEXT PRIMARY KEY, name TEXT NOT NULL);
+        """
+    ];
+
+    static void Upgrade(SqliteConnection db)
+    {
+        using var ask = db.CreateCommand();
+        ask.CommandText = "PRAGMA user_version";
+        var version = Convert.ToInt32(ask.ExecuteScalar());
+        // Changing a newer ledger could damage what this version does not know about.
+        if (version > Schema.Length)
+            throw new InvalidDataException("The ledger belongs to a newer version of Arkiver.");
+        for (; version < Schema.Length; version++)
+        {
+            using var tx = db.BeginTransaction();
+            using var step = db.CreateCommand();
+            step.Transaction = tx;
+            step.CommandText = Schema[version] + $"PRAGMA user_version={version + 1};";
+            step.ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    // A phase that is no longer configured stays listed: older receipts still refer to it.
+    static void Remember(SqliteConnection db, Phase[] phases)
+    {
+        foreach (var phase in phases)
+        {
+            using var cmd = Sql(db, """
+                INSERT INTO phases(id,name) VALUES(@id,@name)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE name<>excluded.name
+                """, ("id", phase.Id), ("name", phase.Name));
+            cmd.ExecuteNonQuery();
+        }
     }
 
     internal static void CheckFiles(string directory)

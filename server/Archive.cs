@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 
 namespace Arkiver;
@@ -139,34 +140,77 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
         if (receipt.State is not ("ready" or "duplicate")) throw ArchiveProblem.Review();
     }
 
-    public async Task<Outcome> Status(Guid actor, Guid id)
-    {
-        await commit.WaitAsync();
-        try
+    public Task<Outcome> Status(Guid actor, Guid id, CancellationToken ct = default) =>
+        Answer(actor, async proof =>
         {
             var receipt = ledger.Get(id);
             if (receipt == null || receipt.Actor != actor) throw ArchiveProblem.Missing();
-            return await Verified(actor, await Settled(receipt));
-        }
-        finally { commit.Release(); }
+            return await Verified(actor, await Settled(receipt), proof);
+        }, ct);
+
+    // An answer about an archived file rests on its digest. Reading a large file under the
+    // commit lock would hold up everyone else's save, so it is read outside, and the answer
+    // is decided again under the lock. It stands only if it rests on the same ledger row.
+    sealed class Proof
+    {
+        public Receipt? Checked;
+        public ExceptionDispatchInfo? Failure;
+        public bool Locked; // The row kept changing: read the file under the lock after all.
     }
 
-    async Task<Outcome> Verified(Guid actor, Receipt receipt)
+    sealed class Unproven(Receipt receipt) : Exception
+    {
+        public Receipt Receipt { get; } = receipt;
+    }
+
+    // Tests pause a reader here to show that others can still save.
+    internal Func<Task>? BeforeRead;
+
+    async Task<T> Answer<T>(Guid actor, Func<Proof, Task<T>> decide, CancellationToken ct)
+    {
+        var proof = new Proof();
+        for (var attempt = 1; ; attempt++)
+        {
+            Receipt wanted;
+            await commit.WaitAsync(ct);
+            try { return await decide(proof); }
+            catch (Unproven missing) { wanted = missing.Receipt; }
+            finally { commit.Release(); }
+
+            if (BeforeRead != null) await BeforeRead();
+            proof.Checked = wanted;
+            proof.Failure = null;
+            proof.Locked = attempt == 3;
+            try { await CheckFile(actor, wanted); }
+            catch (Exception e) when (e is ArchiveProblem or IOException or UnauthorizedAccessException)
+            {
+                // A move may have renamed the file meanwhile. Then the row differs as well.
+                proof.Failure = ExceptionDispatchInfo.Capture(e);
+            }
+        }
+    }
+
+    async Task<Outcome> Verified(Guid actor, Receipt receipt, Proof? proof = null)
     {
         if (!settings.Allows(actor, receipt.Project, receipt.Phase)) throw ArchiveProblem.Missing();
         EnsureComplete(receipt);
         if (ledger.MoveBlocked(receipt.Project, receipt.Digest)) throw ArchiveProblem.Review();
-        await CheckFile(actor, receipt);
+        if (proof != null && proof.Checked == receipt) proof.Failure?.Throw();
+        else if (proof is { Locked: false }) throw new Unproven(receipt);
+        else await CheckFile(actor, receipt);
         return Confirmed(actor, receipt);
     }
 
     Outcome Confirmed(Guid actor, Receipt receipt)
     {
-        // Relative was re-resolved and checked. Never return the server's local drive.
-        var folder = Path.GetDirectoryName(receipt.Relative)!.Replace('/', '\\');
-        var phase = ProjectCatalog.Phases.Single(p => p.Id == receipt.Phase).Name;
+        // Where the file is now: the project folder may have another name than when it was
+        // saved. Never return the server's local drive.
+        var file = catalog.CheckedPath(actor, receipt.Project, receipt.Phase, receipt.Relative);
+        var relative = Path.GetRelativePath(settings.ProjectRoot, file);
+        var folder = Path.GetDirectoryName(relative)!.Replace('/', '\\');
+        var phase = Path.GetFileName(Path.GetDirectoryName(file))!;
         var network = settings.NetworkRoot;
-        return new(receipt.Id, receipt.State, receipt.Relative,
+        return new(receipt.Id, receipt.State, relative,
             network == null ? folder : network + "\\" + folder, phase, network != null,
             settings.CanMove(actor, receipt.Project));
     }
@@ -182,7 +226,8 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
     static async Task<bool> Intact(string path, string digest, long limit)
     {
         if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return false;
-        await using var stream = File.OpenRead(path);
+        // Read outside the commit lock at times: a move must still be able to rename the file.
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         return stream.Length <= limit && Convert.ToHexString(await SHA256.HashDataAsync(stream)) == digest;
     }
 
@@ -227,7 +272,8 @@ public sealed partial class Archive(Settings settings, ProjectCatalog catalog, L
 
     public async Task Recover()
     {
-        foreach (var move in ledger.PendingMoves()) await ReconcileMove(move);
+        // Moves left for review are looked at again: IT may have put the file right.
+        foreach (var move in ledger.PendingMoves().Concat(ledger.MovesInReview())) await ReconcileMove(move);
         foreach (var receipt in ledger.Receiving())
             ledger.Record(receipt with { State = "failed" }, false);
         foreach (var receipt in ledger.Pending().Concat(ledger.InReview())) await Reconcile(receipt);

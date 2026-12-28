@@ -28,7 +28,7 @@ public sealed class ReliabilityTests : Fixture
         Assert.Null(Db.Get(id));
         Assert.Empty(Db.Unfinished());
         Assert.Empty(Files("*.part"));
-        Assert.Equal(saved, await service.Status(Alice, saved.Id));
+        Assert.Equal(saved, await service.Status(Alice, saved.Id, Ct));
         Assert.True(LocalDiagnostics.Read(limited, DateTimeOffset.UtcNow.AddYears(1)).NeedsAttention);
         Assert.Equal("ready", (await Save(bytes, id)).State);
     }
@@ -61,7 +61,7 @@ public sealed class ReliabilityTests : Fixture
             Assert.Equal(Alice, part.Actor);
             Assert.True(File.Exists(Path.Combine(S.ProjectRoot, part.Relative)));
             Assert.Equal("receiving", Db.Get(id)!.State);
-            Assert.Equal("receiving", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id))).Code);
+            Assert.Equal("receiving", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id, Ct))).Code);
         }
         finally { stream.Resume.TrySetResult(); }
         await Assert.ThrowsAsync<IOException>(() => uploading);

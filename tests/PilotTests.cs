@@ -33,7 +33,7 @@ public sealed class PilotTests : Fixture
             Grants = [new(Bob, [], new() { [Code] = ["design"] })]
         };
         var restricted = Open(changed);
-        await Assert.ThrowsAsync<ArchiveProblem>(() => restricted.Status(Bob,saved.Id));
+        await Assert.ThrowsAsync<ArchiveProblem>(() => restricted.Status(Bob, saved.Id, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArchiveProblem>(() => restricted.Save(Bob, Guid.NewGuid(),Code,Phase,
             new MemoryStream(Mail("other@example.invalid")),ct));
         Assert.Single(Files());
@@ -67,7 +67,7 @@ public sealed class PilotTests : Fixture
         Assert.True(duplicate.IsNetworkPath);
         Assert.Equal(@"\\test.internal\ARKIV\Prosjekt\P22_1087 Eksempel\2-Prosjekteringsfase",duplicate.FolderPath);
         Assert.Equal("2-Prosjekteringsfase",duplicate.PhaseName);
-        Assert.Equal(duplicate, await archive.Status(Bob, duplicate.Id));
+        Assert.Equal(duplicate, await archive.Status(Bob, duplicate.Id, TestContext.Current.CancellationToken));
         Assert.Single(Files());
     }
 
@@ -110,15 +110,15 @@ public sealed class PilotTests : Fixture
         try
         {
             Assert.Equal("receiving",Db.Get(id)?.State);
-            Assert.Equal("receiving",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice,id))).Code);
-            Assert.Equal("not_found",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Bob,id))).Code);
+            Assert.Equal("receiving",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id, TestContext.Current.CancellationToken))).Code);
+            Assert.Equal("not_found",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Bob, id, TestContext.Current.CancellationToken))).Code);
             Assert.Equal("receiving",(await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail(),id))).Code);
             var other = await Save(Mail("another@example.invalid"));
-            Assert.Equal(other,await Store.Status(Alice,other.Id));
+            Assert.Equal(other,await Store.Status(Alice, other.Id, TestContext.Current.CancellationToken));
         }
         finally { stalled.Resume.TrySetResult(); }
         var done = await sending;
-        Assert.Equal(done,await Store.Status(Alice,id));
+        Assert.Equal(done,await Store.Status(Alice, id, TestContext.Current.CancellationToken));
         Assert.Equal(2,Files().Length);
         Assert.Empty(Files("*.part"));
     }
@@ -133,8 +133,8 @@ public sealed class PilotTests : Fixture
         await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(10),TestContext.Current.CancellationToken);
         timeout.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saving);
-        Assert.Equal("failed",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice,id))).Code);
-        Assert.Equal("not_found",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice,Guid.NewGuid()))).Code);
+        Assert.Equal("failed",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id, TestContext.Current.CancellationToken))).Code);
+        Assert.Equal("not_found",(await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice,Guid.NewGuid(), TestContext.Current.CancellationToken))).Code);
         Assert.Empty(Files("*"));
         Assert.Equal("ready",(await Save(Mail())).State);
     }
@@ -174,7 +174,7 @@ public sealed class PilotTests : Fixture
         using var restored = new Ledger(restore);
         var archive = new Archive(restore,new ProjectCatalog(restore),restored,NullLogger<Archive>.Instance);
         await archive.Recover();
-        Assert.Equal(saved,await archive.Status(Alice,saved.Id));
+        Assert.Equal(saved,await archive.Status(Alice, saved.Id, TestContext.Current.CancellationToken));
         Assert.Equal(SHA256.HashData(Mail()),SHA256.HashData(File.ReadAllBytes(target)));
         var replay = await archive.Save(Alice,Guid.NewGuid(),Code,Phase,new MemoryStream(Mail()),TestContext.Current.CancellationToken);
         Assert.Equal("duplicate",replay.State);

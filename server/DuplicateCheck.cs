@@ -17,8 +17,7 @@ public sealed partial class Archive
         var code = ProjectCatalog.Normalize(check.Project);
         var digest = check.Digest!.ToUpperInvariant();
         var key = check.MessageIdHash == null ? "sha:" + digest : "id:" + check.MessageIdHash.ToUpperInvariant();
-        await commit.WaitAsync(ct);
-        try
+        return await Answer(actor, async proof =>
         {
             catalog.Destination(actor, code, check.Phase);
             var existing = ledger.Get(id);
@@ -32,27 +31,26 @@ public sealed partial class Archive
                 {
                     // Hashes cannot show whether this is the export that was accepted as a
                     // duplicate of another copy. Ask for the bytes.
-                    if (existing.State == "duplicate" && existing.Key == key) return null;
+                    if (existing.State == "duplicate" && existing.Key == key) return (Outcome?)null;
                     throw ArchiveProblem.Conflict();
                 }
-                return await Verified(actor, existing);
+                return await Verified(actor, existing, proof);
             }
 
             // The same Message-ID with other bytes may be another mailbox's copy of the
             // archived message. Only the upload itself can be compared with it.
             var prior = await Original(code, key, digest);
             if (prior == null || prior.Digest != digest) return null;
-            return await ConfirmDuplicate(actor, id, check.Phase, prior, insert: true);
-        }
-        finally { commit.Release(); }
+            return await ConfirmDuplicate(actor, id, check.Phase, prior, insert: true, proof: proof);
+        }, ct);
     }
 
     // `otherExport` is an upload with the Message-ID of `prior` but other bytes.
     async Task<Outcome> ConfirmDuplicate(Guid actor, Guid id, string phase, Receipt prior, bool insert,
-        string? otherExport = null, CancellationToken ct = default)
+        string? otherExport = null, CancellationToken ct = default, Proof? proof = null)
     {
         if (!settings.Allows(actor, prior.Project, prior.Phase)) throw ArchiveProblem.Missing();
-        var verified = await Verified(actor, prior);
+        var verified = await Verified(actor, prior, proof);
         if (otherExport != null)
         {
             if (!await SameMessage(actor, prior, otherExport, ct)) throw ArchiveProblem.Conflict();

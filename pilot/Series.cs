@@ -45,7 +45,7 @@ public sealed record Series(string Run, string Project)
             };
             var number = (i + 1).ToString("00", CultureInfo.InvariantCulture);
             var tag = $"AT{Run}-{number}";
-            cases.Add(new("T" + number, tag, client, network, folder, ProjectCatalog.Phases[i % 3],
+            cases.Add(new("T" + number, tag, client, network, folder, ProjectCatalog.StandardPhases[i % 3],
                 $"{tag} {code} Prøve av arkivering", i % 4 is 1 or 2, i % 4 >= 2));
         }
         return cases.ToArray();

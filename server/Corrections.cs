@@ -13,21 +13,18 @@ public sealed record MoveResult(Guid Id, Guid OperationId, string State, string 
 
 public sealed partial class Archive
 {
-    public async Task<MovePreview> PreviewMove(Guid actor, Guid operationId, CancellationToken ct)
-    {
-        await commit.WaitAsync(ct);
-        try { return (await InspectMove(actor, operationId)).Preview; }
-        finally { commit.Release(); }
-    }
+    public Task<MovePreview> PreviewMove(Guid actor, Guid operationId, CancellationToken ct) =>
+        Answer(actor, async proof => (await InspectMove(actor, operationId, proof)).Preview, ct);
 
     // Operators may use a reported receipt ID, but cannot list anyone else's
     // history or retrieve their message, file name or path through this API.
-    async Task<(Receipt Receipt, MovePreview Preview)> InspectMove(Guid actor, Guid operationId)
+    async Task<(Receipt Receipt, MovePreview Preview)> InspectMove(Guid actor, Guid operationId,
+        Proof? proof = null)
     {
         if (!settings.CanMove(actor)) throw new ArchiveProblem(403, "forbidden");
         var r = ledger.Get(operationId);
         if (r == null || !settings.CanMove(actor, r.Project)) throw ArchiveProblem.Missing();
-        await Verified(actor, r);
+        await Verified(actor, r, proof);
         var original = ledger.Match(r.Project, r.Key, r.Digest);
         if (original is not { State: "ready" } || original.Relative != r.Relative ||
             original.Digest != r.Digest || original.Phase != r.Phase) throw ArchiveProblem.Review();
@@ -145,7 +142,20 @@ public sealed partial class Archive
         {
             log.LogWarning("Manual review required for move {Id}: {Cause}", move.Id, Fault.Describe(ex));
         }
-        ledger.FinishMove(move, state);
+        if (state != move.State) ledger.FinishMove(move, state);
         return move with { State = state };
+    }
+
+    // For IT: what the two folders show about a move left for review.
+    internal static async Task<string> ExamineMove(ProjectCatalog catalog, ArchiveMove move, long limit)
+    {
+        string At(string phase, string relative) => catalog.CheckedArchived(new Receipt(
+            move.OperationId, move.Actor, move.Project, phase, phase, "", move.Digest, relative, ""));
+        var source = At(move.SourcePhase, move.SourcePath);
+        var target = At(move.TargetPhase, move.TargetPath);
+        var (atSource, atTarget) = (EntryExists(source), EntryExists(target));
+        if (atSource == atTarget) return atSource ? "both" : "neither";
+        if (!await Intact(atSource ? source : target, move.Digest, limit)) return "changed";
+        return atSource ? "source" : "target";
     }
 }

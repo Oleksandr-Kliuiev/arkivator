@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Arkiver;
 
 public sealed record ReviewItem(Guid Id, string Project, string Phase, string Finding, string File);
-public sealed record ReviewMove(Guid Id, Guid OperationId, string Project, string From, string To);
+public sealed record ReviewMove(Guid Id, Guid OperationId, string Project, string From, string To, string Finding);
 public sealed record ReviewReport(ReviewItem[] Operations, ReviewMove[] Moves);
 public sealed record ReleaseResult(Guid Id, string State, bool Released);
 
@@ -21,14 +21,21 @@ public static class LocalReview
         var items = new List<ReviewItem>();
         foreach (var receipt in operations)
         {
-            string finding;
-            try { finding = await Archive.Examine(catalog, receipt, settings.MaxBytes); }
-            catch (ArchiveProblem) { finding = "folder"; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { finding = "unreadable"; }
+            var finding = await Look(() => Archive.Examine(catalog, receipt, settings.MaxBytes));
             items.Add(new(receipt.Id, receipt.Project, receipt.Phase, finding, receipt.Relative));
         }
-        return new(items.ToArray(), moves.Select(m =>
-            new ReviewMove(m.Id, m.OperationId, m.Project, m.SourcePhase, m.TargetPhase)).ToArray());
+        var moved = new List<ReviewMove>();
+        foreach (var m in moves)
+            moved.Add(new(m.Id, m.OperationId, m.Project, m.SourcePhase, m.TargetPhase,
+                await Look(() => Archive.ExamineMove(catalog, m, settings.MaxBytes))));
+        return new(items.ToArray(), moved.ToArray());
+    }
+
+    static async Task<string> Look(Func<Task<string>> examine)
+    {
+        try { return await examine(); }
+        catch (ArchiveProblem) { return "folder"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "unreadable"; }
     }
 
     // The ledger has one owner. Opening it fails while the service holds the instance lock.

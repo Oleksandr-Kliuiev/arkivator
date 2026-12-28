@@ -4,8 +4,18 @@ namespace Arkiver.Pilot;
 
 // Replay confirmation and move events in commit order. The current phase on a receipt
 // can legitimately differ from its initial confirmation, including for another user's duplicate.
-internal sealed class BackupLedger(BackupReport report)
+internal sealed class BackupLedger(BackupReport report, Phase[] phases)
 {
+    public Phase[] Phases => phases;
+
+    // A project folder may have been renamed since the file was saved. Its number, the phase
+    // and the file name say where the file belongs, as they do in the service.
+    public static string Place(string project, string phase, string file) => $"{project}/{phase}/{file}";
+
+    static string? Place(string project, string phase, string[] path) =>
+        path.Length == 3 && ProjectCatalog.DirectoryCode(path[0]) == project && path[1].Length != 0
+            ? Place(project, phase, path[2]) : null;
+
     readonly Dictionary<Guid, Receipt> receipts = [];
     readonly Dictionary<(string Project, string Digest), Receipt> files = [];
     readonly HashSet<Guid> confirmed = [];
@@ -13,6 +23,7 @@ internal sealed class BackupLedger(BackupReport report)
     readonly Dictionary<Guid, (string Phase, Guid Revision)> location = [];
     readonly Queue<ArchiveMove> planned = [];
     readonly Dictionary<Guid, ArchiveMove> moving = [];
+    readonly HashSet<Guid> movesReviewed = [];
 
     public Dictionary<string, Receipt> Read(SqliteConnection db)
     {
@@ -60,7 +71,8 @@ internal sealed class BackupLedger(BackupReport report)
                 report.Flag("inconsistent_receipt", r.Id);
             if (r.State != "ready") continue;
             if (!location.TryGetValue(r.Id, out var last) || last.Phase != r.Phase) report.Flag("wrong_phase", r.Id);
-            if (!paths.TryAdd(r.Relative, r)) report.Flag("path_collision", r.Id);
+            if (Place(r.Project, r.Phase, r.Relative.Split('/')) is not { } place) continue; // Flagged as invalid_path.
+            if (!paths.TryAdd(place, r)) report.Flag("path_collision", r.Id);
         }
         if (report.Originals == 0) report.Flag("empty_archive");
         return paths;
@@ -68,13 +80,13 @@ internal sealed class BackupLedger(BackupReport report)
 
     static Guid Id(SqliteDataReader row, int i) => Guid.ParseExact(row.GetString(i), "D");
     static string Relative(SqliteDataReader row, int i) => row.GetString(i).Replace('\\', '/');
-    static string? Folder(string phase) => ProjectCatalog.Phases.FirstOrDefault(p => p.Id == phase)?.Name;
+    bool Known(string phase) => phases.Any(p => p.Id == phase);
     static bool Hash(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigitUpper);
 
     void Add(Receipt r)
     {
         if (!receipts.TryAdd(r.Id, r) || r.Id == Guid.Empty || r.Actor == Guid.Empty ||
-            !ProjectCatalog.IsCode(r.Project) || Folder(r.Requested) == null || Folder(r.Phase) == null)
+            !ProjectCatalog.IsCode(r.Project) || !Known(r.Requested) || !Known(r.Phase))
             report.Flag("invalid_operation", r.Id);
         switch (r.State)
         {
@@ -99,14 +111,13 @@ internal sealed class BackupLedger(BackupReport report)
             (r.Key.StartsWith("id:", StringComparison.Ordinal) && Hash(r.Key[3..]))))
             report.Flag("invalid_digest", r.Id);
         var path = r.Relative.Split('/');
-        if (path.Length != 3 || ProjectCatalog.DirectoryCode(path[0]) != r.Project || Folder(r.Phase) != path[1] ||
-            !path[2].EndsWith("_" + r.Id.ToString("N")[..10] + ".eml", StringComparison.Ordinal))
+        if (Place(r.Project, r.Phase, path) == null || !path[2].EndsWith("_" + r.Id.ToString("N")[..10] + ".eml", StringComparison.Ordinal))
             report.Flag("invalid_path", r.Id);
     }
 
     bool Event(Guid id, Guid actor, string project, string phase, string outcome)
     {
-        if (!receipts.TryGetValue(id, out var r) || project != r.Project || Folder(phase) == null) return false;
+        if (!receipts.TryGetValue(id, out var r) || project != r.Project || !Known(phase)) return false;
         if (outcome is "receiving" or "pending" or "review" or "failed" or "released")
         {
             if (actor != r.Actor || phase != r.Requested || confirmed.Contains(id)) return false;
@@ -136,12 +147,18 @@ internal sealed class BackupLedger(BackupReport report)
             var path = file.Relative.Split('/');
             return move.OperationId == id && move.Actor == actor && move.Project == project && move.Digest == file.Digest
                 && move.Id != Guid.Empty && move.Revision == current.Revision && move.SourcePhase == current.Phase
-                && move.SourcePhase == phase && phase != move.TargetPhase && Folder(move.TargetPhase) != null
-                && path.Length == 3 && move.SourcePath == $"{path[0]}/{Folder(phase)}/{path[2]}"
-                && move.TargetPath == $"{path[0]}/{Folder(move.TargetPhase)}/{path[2]}"
+                && move.SourcePhase == phase && phase != move.TargetPhase && Known(move.TargetPhase)
+                && path.Length == 3
+                && Place(project, phase, move.SourcePath.Split('/')) == Place(project, phase, path[2])
+                && Place(project, phase, move.TargetPath.Split('/')) == Place(project, phase, path[2])
                 && moving.TryAdd(file.Id, move);
         }
-        if (!moving.Remove(file.Id, out var pending) || pending.OperationId != id || pending.Actor != actor) return false;
+        if (!moving.TryGetValue(file.Id, out var pending) || pending.OperationId != id || pending.Actor != actor) return false;
+        // A move may wait for review, once, before the folders settle it either way.
+        if (outcome == "move_review")
+            return pending.SourcePhase == phase && movesReviewed.Add(pending.Id) &&
+                (pending.State != "review" || moving.Remove(file.Id));
+        moving.Remove(file.Id);
         if (outcome == "move_aborted") return pending.State == "aborted" && current.Phase == phase;
         if (outcome != "moved" || pending.State != "moved" || pending.TargetPhase != phase) return false;
         location[file.Id] = (phase, pending.Id);

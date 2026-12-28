@@ -173,6 +173,132 @@ public sealed class ApiTests : Fixture
         await app.StopAsync(ct);
     }
 
+    // Any account of the tenant passes the token check. The group filter must stop it on
+    // every route, so a route added later is covered without its own check.
+    [Fact]
+    public async Task EveryApiRouteRefusesAnEmployeeWithoutAGrant()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = await Host(S with { LedgerDirectory = Own("filter-ledger"), Origin = "http://localhost" }, ct);
+        using var http = Client(app, Guid.NewGuid());
+        var routes = app.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal) && e.RoutePattern.RawText != "/api/config")
+            .Select(e => (Path: e.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal),
+                Method: Assert.Single(e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods)))
+            .ToArray();
+        Assert.Equal(11, routes.Length);
+        foreach (var (path, method) in routes)
+        {
+            using var request = new HttpRequestMessage(new(method), path);
+            using var answer = await http.SendAsync(request, ct);
+            Assert.True(answer.StatusCode == HttpStatusCode.Forbidden, $"{method} {path}: {answer.StatusCode}");
+            Assert.Contains("\"forbidden\"", await answer.Content.ReadAsStringAsync(ct));
+        }
+        await app.StopAsync(ct);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PagePolicyReportsUntilItIsEnforced(bool enforce)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = await Host(S with {
+            LedgerDirectory = Own("policy-ledger"), Origin = "http://localhost", EnforceContentPolicy = enforce }, ct);
+        using var http = Client(app, Alice);
+        using var page = await http.GetAsync("/health", ct);
+        string Header(string name) => page.Headers.TryGetValues(name, out var values) ? Assert.Single(values) : "";
+        const string full = "default-src 'none'";
+        Assert.Equal(enforce, Header("Content-Security-Policy").StartsWith(full, StringComparison.Ordinal));
+        Assert.Equal(!enforce, Header("Content-Security-Policy-Report-Only").StartsWith(full, StringComparison.Ordinal));
+        Assert.Contains("base-uri 'none'", Header("Content-Security-Policy"));
+        var session = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/session", ct);
+        Assert.Equal(["1-Salsfase", "2-Prosjekteringsfase", "3-Prosjektinnkjøp"],
+            session.GetProperty("phases").EnumerateArray().Select(p => p.GetProperty("name").GetString()));
+        await app.StopAsync(ct);
+    }
+
+    [Fact]
+    public async Task OneEmployeeCannotOccupyTheServiceForOthers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = await Host(S with { LedgerDirectory = Own("busy-ledger"), Origin = "http://localhost" }, ct);
+        using var alice = Client(app, Alice);
+        using var bob = Client(app, Bob);
+        var saved = await Put(alice, Guid.NewGuid(), Mail(), ct);
+        var release = new TaskCompletionSource();
+        var waiting = 0;
+        app.Services.GetRequiredService<Archive>().BeforeRead = () => { Interlocked.Increment(ref waiting); return release.Task; };
+        var url = "/api/archives/" + saved!.Id;
+        var many = Enumerable.Range(0, 40).Select(_ => alice.GetAsync(url, ct)).ToList();
+        // Four are served, 32 wait for them and four are refused at once.
+        foreach (var refused in await Task.WhenAll(await FirstDone(many, 4)))
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+            Assert.Contains("\"busy\"", await refused.Content.ReadAsStringAsync(ct));
+        }
+        Assert.Equal(4, Volatile.Read(ref waiting));
+        Assert.Equal("ready", (await Put(bob, Guid.NewGuid(), Mail("bob@test.invalid"), ct))!.State);
+        release.SetResult();
+        var done = await Task.WhenAll(many);
+        Assert.Equal(36, done.Count(d => d.StatusCode == HttpStatusCode.OK));
+        await app.StopAsync(ct);
+    }
+
+    static async Task<List<Task<HttpResponseMessage>>> FirstDone(List<Task<HttpResponseMessage>> all, int count)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(20);
+        while (all.Count(t => t.IsCompleted) < count && DateTime.UtcNow < limit)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken); // Any further refusal would show now.
+        var done = all.Where(t => t.IsCompleted).ToList();
+        Assert.Equal(count, done.Count);
+        return done;
+    }
+
+    static async Task<Outcome?> Put(HttpClient http, Guid id, byte[] mail, CancellationToken ct)
+    {
+        using var content = new ByteArrayContent(mail);
+        content.Headers.ContentType = new MediaTypeHeaderValue("message/rfc822");
+        content.Headers.Add("X-Project", Code);
+        content.Headers.Add("X-Phase", Phase);
+        using var saved = await http.PutAsync("/api/archives/" + id, content, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        return await saved.Content.ReadFromJsonAsync<Outcome>(ct);
+    }
+
+    string Own(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
+    readonly RsaSecurityKey signing = new(RSA.Create(2048)) { KeyId = "test" };
+
+    HttpClient Client(WebApplication app, Guid oid)
+    {
+        var jwt = new JwtSecurityToken($"https://login.microsoftonline.com/{S.TenantId}/v2.0", S.ApiId.ToString(),
+            [new("tid", S.TenantId.ToString()), new("oid", oid.ToString()), new("azp", S.ClientId.ToString()), new("scp", "Archive.Write")],
+            DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(10), new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
+        var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        http.DefaultRequestHeaders.Host = "localhost";
+        http.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
+        return http;
+    }
+
+    async Task<WebApplication> Host(Settings settings, CancellationToken ct)
+    {
+        var metadata = new OpenIdConnectConfiguration { Issuer = $"https://login.microsoftonline.com/{S.TenantId}/v2.0" };
+        metadata.SigningKeys.Add(signing);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddArchive(settings);
+        builder.Services.AddEntra(settings);
+        builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
+            o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata));
+        var app = builder.Build();
+        await app.MapArchive();
+        await app.StartAsync(ct);
+        return app;
+    }
+
     [Fact]
     public async Task PublicAssetsNeverServeConfiguration()
     {

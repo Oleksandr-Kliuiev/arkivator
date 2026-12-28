@@ -16,7 +16,7 @@ public sealed class ArchiveHistory(Ledger ledger, ProjectCatalog catalog)
     public HistoryPage Read(Guid actor, HistoryFilter filter, CancellationToken ct)
     {
         if (filter.Before == Guid.Empty || (filter.Phase is { Length: > 0 } &&
-            !ProjectCatalog.Phases.Any(p => p.Id == filter.Phase)))
+            !catalog.IsPhase(filter.Phase)))
             throw new ArchiveProblem(400, "invalid_filter");
         var matches = string.IsNullOrWhiteSpace(filter.Project) ? null : ProjectCatalog.SearchTerm(filter.Project);
         var (from, until) = DateBounds(filter.Date);
@@ -70,7 +70,7 @@ public sealed partial class ProjectCatalog
         {
             if (phase == null || !IsDirectory(folder.FullName) || !Available(actor, row.Code, folder, phase))
                 return null;
-            var path = CheckedRelative(Path.Combine(folder.FullName, phase.Name), row.Relative);
+            var path = Path.Combine(folder.FullName, phase.Name, RecordedName(row.Relative, row.Code));
             if (!path.EndsWith(".eml", StringComparison.Ordinal) || !File.Exists(path) ||
                 File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return null;
             return new(row.Id, row.State, TimeZoneInfo.ConvertTime(row.At, MessageFile.Oslo),

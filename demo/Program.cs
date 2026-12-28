@@ -24,7 +24,7 @@ var root = Path.Combine(Directory.GetCurrentDirectory(), "..", ".local", "demo")
 var projects = Directory.CreateDirectory(Path.Combine(root, "projects")).FullName;
 var data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
 foreach (var project in new[] { "P22_1087 Fjordtunet", "P24_0150 Solbakken" })
-    foreach (var phase in ProjectCatalog.Phases)
+    foreach (var phase in ProjectCatalog.StandardPhases)
         Directory.CreateDirectory(Path.Combine(projects, project, phase.Name));
 var settings = new Settings(projects, data, url,
     Guid.Parse("18bdb7c7-ee43-4134-98a9-d9d44c22c08d"), Guid.Parse("c7b686b6-556e-4bf6-9812-5595fd263456"),

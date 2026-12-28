@@ -88,8 +88,8 @@ public static class BackupAudit
                 report.Flag("invalid_database");
                 return report;
             }
-            var originals = new BackupLedger(report).Read(db);
-            Scan(root, originals, report);
+            var reader = new BackupLedger(report, Phases(db));
+            Scan(root, reader.Phases, reader.Read(db), report);
             using var after = LocalFiles.Open(path, long.MaxValue);
             if (Convert.ToHexString(SHA256.HashData(after)) != report.LedgerSha256 || !Standalone(path, report))
                 report.Flag("database_changed");
@@ -104,6 +104,19 @@ public static class BackupAudit
             report.Flag("unsafe_or_unreadable_copy");
         }
         return report;
+    }
+
+    // A ledger from 0.9.0 names its phase folders. An older one only knows the standard three.
+    static Phase[] Phases(SqliteConnection db)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='phases'";
+        if ((long)cmd.ExecuteScalar()! == 0) return ProjectCatalog.StandardPhases;
+        cmd.CommandText = "SELECT id,name FROM phases ORDER BY rowid";
+        using var row = cmd.ExecuteReader();
+        var phases = new List<Phase>();
+        while (row.Read()) phases.Add(new(row.GetString(0), row.GetString(1)));
+        return phases.ToArray();
     }
 
     static bool Inside(string path, string parent) =>
@@ -133,8 +146,8 @@ public static class BackupAudit
         return true;
     }
 
-    // Only enumerate the three known phase folders. Database paths are lookup keys, never inputs to Open.
-    static void Scan(string root, Dictionary<string, Receipt> remaining, BackupReport report)
+    // Only enumerate the known phase folders. Database paths are lookup keys, never inputs to Open.
+    static void Scan(string root, Phase[] phases, Dictionary<string, Receipt> remaining, BackupReport report)
     {
         HashSet<string> seen = [];
         foreach (var project in new DirectoryInfo(root).EnumerateFileSystemInfos())
@@ -146,7 +159,7 @@ public static class BackupAudit
             if (!seen.Add(code)) report.Flag("ambiguous_project");
             foreach (var entry in folder.EnumerateFileSystemInfos())
             {
-                var phase = ProjectCatalog.Phases.FirstOrDefault(p => p.Name == entry.Name);
+                var phase = phases.FirstOrDefault(p => p.Name == entry.Name);
                 if (phase == null) continue;
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) || entry is not DirectoryInfo directory)
                 {
@@ -163,8 +176,7 @@ public static class BackupAudit
                         report.Flag("unsafe_entry");
                         continue;
                     }
-                    var relative = string.Join('/', project.Name, phase.Name, file.Name);
-                    if (!remaining.Remove(relative, out var receipt))
+                    if (!remaining.Remove(BackupLedger.Place(code, phase.Id, file.Name), out var receipt))
                     {
                         report.Untracked++;
                         report.Flag("untracked_eml");

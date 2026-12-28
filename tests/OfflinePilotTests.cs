@@ -20,7 +20,7 @@ public sealed class OfflinePilotTests : Fixture
         Assert.Equal(3, all.DistinctBy(c => c.Client).Count());
         Assert.Equal(6, all.Count(c => c.Network == "VPN"));
         Assert.Equal(6, all.Count(c => c.Folder == "Innboks"));
-        foreach (var p in ProjectCatalog.Phases) Assert.Equal(4, all.Count(c => c.Phase == p));
+        foreach (var p in ProjectCatalog.StandardPhases) Assert.Equal(4, all.Count(c => c.Phase == p));
         Assert.NotEqual(run.Run, Series.Create(Code).Run);
         Assert.Equal("P24_0150", Series.Create("p24-0150").Project);
         Assert.Throws<ArchiveProblem>(() => Series.Create("P22_10870"));

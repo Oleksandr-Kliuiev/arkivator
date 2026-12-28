@@ -79,7 +79,7 @@ public sealed class RenameFailureTests : Fixture
         Assert.Equal(Mail(), File.ReadAllBytes(Assert.Single(Files())));
         Assert.Empty(Files("*.part"));
         Assert.Empty(Db.Unfinished());
-        Assert.Equal(saved, await store.Status(Alice, id));
+        Assert.Equal(saved, await store.Status(Alice, id, Ct));
         Assert.True(Audit().Passed);
     }
 
@@ -106,7 +106,7 @@ public sealed class RenameFailureTests : Fixture
         Assert.Contains("UnauthorizedAccessException", settled);
         Assert.DoesNotContain("Ola", string.Join('\n', messages));
         Assert.DoesNotContain(Root, string.Join('\n', messages));
-        Assert.Equal("failed", (await Assert.ThrowsAsync<ArchiveProblem>(() => store.Status(Alice, id))).Code);
+        Assert.Equal("failed", (await Assert.ThrowsAsync<ArchiveProblem>(() => store.Status(Alice, id, Ct))).Code);
         Assert.Equal("failed", (await Assert.ThrowsAsync<ArchiveProblem>(() => Save(Mail(), id))).Code);
 
         // The same employee, a colleague and a restart all see an ordinary archive again.
@@ -118,7 +118,7 @@ public sealed class RenameFailureTests : Fixture
         await store.Recover();
         Assert.Empty(Files("*.part"));
         Assert.Empty(Db.Unfinished());
-        Assert.Equal(again, await store.Status(Alice, again.Id));
+        Assert.Equal(again, await store.Status(Alice, again.Id, Ct));
         var audit = Audit();
         Assert.True(audit.Passed, System.Text.Json.JsonSerializer.Serialize(audit));
         Assert.Equal(1, audit.FailedUploads);
@@ -166,12 +166,12 @@ public sealed class RenameFailureTests : Fixture
         Db.Record(record with { State = "pending" }, false);
         await Store.Recover();
         Assert.Equal("review", Db.Get(saved.Id)!.State);
-        Assert.Equal("review", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, saved.Id))).Code);
+        Assert.Equal("review", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, saved.Id, Ct))).Code);
         Assert.Equal(["receiving", "pending", "ready", "pending", "review"], Outcomes(saved.Id));
 
         // Readable again with the recorded digest: the next status check confirms it.
         File.WriteAllBytes(path, Mail());
-        Assert.Equal(saved, await Store.Status(Alice, saved.Id));
+        Assert.Equal(saved, await Store.Status(Alice, saved.Id, Ct));
         Assert.Equal("ready", Db.Get(saved.Id)!.State);
         Assert.Equal("duplicate", (await Save(Mail(), actor: Bob)).State);
 
@@ -184,7 +184,7 @@ public sealed class RenameFailureTests : Fixture
         var copy = await Save(other, actor: Bob);
         Assert.Equal("ready", copy.State);
         Assert.Equal("failed", Db.Get(id)!.State);
-        Assert.Equal("failed", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id))).Code);
+        Assert.Equal("failed", (await Assert.ThrowsAsync<ArchiveProblem>(() => Store.Status(Alice, id, Ct))).Code);
         Assert.Equal(2, Files().Length);
     }
 
@@ -199,7 +199,7 @@ public sealed class RenameFailureTests : Fixture
         var restarted = new Archive(without, new ProjectCatalog(without), Db, Microsoft.Extensions.Logging.Abstractions.NullLogger<Archive>.Instance);
         await restarted.Recover();
         Assert.Equal("ready", Db.Get(id)!.State);
-        Assert.Equal("not_found", (await Assert.ThrowsAsync<ArchiveProblem>(() => restarted.Status(Alice, id))).Code);
+        Assert.Equal("not_found", (await Assert.ThrowsAsync<ArchiveProblem>(() => restarted.Status(Alice, id, Ct))).Code);
     }
 
     [Fact]
@@ -252,11 +252,16 @@ public sealed class RenameFailureTests : Fixture
         Assert.Equal("absent", Assert.Single((await LocalReview.Read(S)).Operations).Finding);
         File.WriteAllBytes(Path.Combine(S.ProjectRoot, receipt.Relative), Mail());
         Assert.Equal("intact", Assert.Single((await LocalReview.Read(S)).Operations).Finding);
-        Directory.Move(ProjectDir, ProjectDir + " AS");
+        var away = Path.Combine(Root, "elsewhere");
+        Directory.Move(ProjectDir, away);
         Assert.Equal("folder", Assert.Single((await LocalReview.Read(S)).Operations).Finding);
-        // A renamed project folder is not evidence that the file is gone.
+        // A project folder that is not there is no evidence that the file is gone.
         await Store.Recover();
         Assert.Equal("review", Db.Get(id)!.State);
+        // Under another name it is the same project, and the file settles the operation.
+        Directory.Move(away, ProjectDir + " AS");
+        await Store.Recover();
+        Assert.Equal("ready", Db.Get(id)!.State);
     }
 
     [Fact]

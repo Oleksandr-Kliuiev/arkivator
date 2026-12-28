@@ -1,6 +1,6 @@
 # ARE Arkiver · drift og installasjon
 
-**Pilotkandidat 0.8.0 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
+**Pilotkandidat 0.8.1 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
 
 ## Separat prøveverktøy
 

@@ -564,7 +564,7 @@
       "arkiver.pilot": {
         "type": "Project",
         "dependencies": {
-          "Arkiver": "[0.8.0, )"
+          "Arkiver": "[0.8.1, )"
         }
       }
     }

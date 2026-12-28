@@ -4,7 +4,7 @@
 
 Versjon ______  Ansvarlig hos IT ______  Ansvarlig hos ARE ______  Periode ______
 
-## Klargjøring i 0.8.0
+## Klargjøring i 0.8.1
 
 - [ ] Kontroller SHA-256 for hver pakke. Kjør `--self-test` i den separate pilotpakken på et lokalt NTFS-volum. Registrer maskintype, programversjon og utfall.
 - [ ] Bruk samme prøveserie for IT og begge deltakere. Åpne `Start.html` i prøvefilene og ta en kopi av `Resultater.csv`. T01–T04 gjelder nye Outlook, T05–T08 klassisk Outlook og T09–T12 nettleseren.

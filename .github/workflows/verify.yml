@@ -82,5 +82,6 @@ jobs:
       # certificate, start, restart after a crash, backup, review, release and removal.
       # Changes the machine (service, hosts file, trusted certificate), so only on a runner.
       - name: Install and operate the Windows service
-        if: runner.os == 'Windows'
+        # Its own result, also when a check above has failed.
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: pwsh -NoProfile -File scripts/windows/Test-Installation.ps1

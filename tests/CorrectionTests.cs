@@ -177,6 +177,11 @@ public sealed class CorrectionTests : Fixture
         rights = folder.GetAccessControl(AccessControlSections.Access);
         rights.RemoveAccessRule(rule);
         folder.SetAccessControl(rights);
+        // Equal rights again, although only one of the folders has ever been changed.
+        var other = new FileInfo(Path.Combine(folder.FullName, "probe.txt"));
+        File.WriteAllText(other.FullName, "");
+        Assert.Equal(Archive.Rights(new FileInfo(Assert.Single(Files())).GetAccessControl()), Archive.Rights(other.GetAccessControl()));
+        other.Delete();
         Assert.Equal("moved", (await op.Move(Bob, Guid.NewGuid(), request, Ct)).State);
     }
 

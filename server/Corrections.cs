@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Text.Json.Serialization;
 
@@ -104,6 +105,20 @@ public sealed partial class Archive
         catch (FileNotFoundException) { return false; }
     }
 
+    [SupportedOSPlatform("windows")]
+    const AccessControlSections CompareRights = AccessControlSections.Owner | AccessControlSections.Group |
+        AccessControlSections.Access;
+
+    // Owner, group and every rule in order. Left out is only the mark that says which tool last
+    // passed the rules down: it differs between folders whose rights are the same.
+    [SupportedOSPlatform("windows")]
+    internal static string Rights(FileSystemSecurity security)
+    {
+        var text = new RawSecurityDescriptor(security.GetSecurityDescriptorSddlForm(CompareRights));
+        text.SetFlags(text.ControlFlags & ~(ControlFlags.DiscretionaryAclAutoInherited | ControlFlags.DiscretionaryAclAutoInheritRequired));
+        return text.GetSddlForm(CompareRights);
+    }
+
     static void CheckMovePermissions(string source, string folder)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -111,10 +126,8 @@ public sealed partial class Archive
         // empty file created by the same service in the destination phase.
         using var probe = new FileStream(Path.Combine(folder, $".arkiver-acl-{Guid.NewGuid():N}.tmp"),
             FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
-        const AccessControlSections sections = AccessControlSections.Owner | AccessControlSections.Group |
-            AccessControlSections.Access;
-        var before = new FileInfo(source).GetAccessControl(sections).GetSecurityDescriptorSddlForm(sections);
-        var after = probe.GetAccessControl().GetSecurityDescriptorSddlForm(sections);
+        var before = Rights(new FileInfo(source).GetAccessControl(CompareRights));
+        var after = Rights(probe.GetAccessControl());
         if (before != after) throw new ArchiveProblem(409, "acl_mismatch");
     }
 

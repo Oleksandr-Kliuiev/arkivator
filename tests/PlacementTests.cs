@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Arkiver.Pilot;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Arkiver.Tests;
@@ -139,6 +140,37 @@ public sealed class PlacementTests : Fixture
         (S with { Phases = [ok, new("b-2", "Ærlig ø")] }).Validate();
         Assert.Throws<InvalidDataException>(() =>
             (S with { Phases = [ok], Grants = [new(Alice, [], new() { [Code] = ["sales"] })] }).Validate());
+    }
+
+    [Fact]
+    public async Task BackupWaitsForAWriteInProgressAndAFailedOneLeavesNothingBehind()
+    {
+        await Save(Mail());
+        SqliteConnection Writer()
+        {
+            var db = new SqliteConnection(new SqliteConnectionStringBuilder {
+                DataSource = Path.Combine(S.LedgerDirectory, "arkiver.sqlite"), Pooling = false }.ToString());
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "BEGIN EXCLUSIVE";
+            cmd.ExecuteNonQuery();
+            return db;
+        }
+        var folder = Path.Combine(Root, "waiting");
+        var busy = Writer();
+        var copy = Task.Run(() => LocalBackup.Write(S, folder), Ct);
+        await Task.Delay(700, Ct);
+        Assert.False(copy.IsCompleted);
+        busy.Dispose();
+        Assert.Equal(1, (await copy).Operations);
+        Assert.True(BackupAudit.Read(S.ProjectRoot, folder).Passed);
+
+        // A copy that could not be made must not look like one, nor block the next attempt.
+        folder = Path.Combine(Root, "refused");
+        using (Writer())
+            Assert.Throws<SqliteException>(() => LocalBackup.Write(S, folder, wait: 1));
+        Assert.False(Directory.Exists(folder));
+        LocalBackup.Write(S, folder);
     }
 
     [Fact]

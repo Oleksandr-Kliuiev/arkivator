@@ -63,7 +63,7 @@ try {
     } else { $publishOptions += '-p:RestoreSources=https://api.nuget.org/v3/index.json' }
     dotnet publish server/Arkiver.csproj @publishOptions -o $output
     if ($LASTEXITCODE) { throw 'Windows build failed.' }
-    Copy-Item -Path deploy/Manage-Arkiver.ps1,deploy/New-ArkiverConfig.ps1,deploy/Test-Client.ps1,deploy/ClientChecks.ps1,deploy/settings.example.json,server/manifest.xml,docs/OPERATIONS.md,docs/PILOT.md -Destination $build
+    Copy-Item -Path deploy/Manage-Arkiver.ps1,deploy/New-ArkiverConfig.ps1,deploy/New-ArkiverAppRegistration.ps1,deploy/Test-Client.ps1,deploy/ClientChecks.ps1,deploy/settings.example.json,server/manifest.xml,docs/OPERATIONS.md,docs/PILOT.md -Destination $build
     Copy-Item -Path addin/src/help.html,addin/src/panel.css,server/wwwroot/icon-64.png -Destination $build
     if (Select-String -Path "$output/wwwroot/app.js" -SimpleMatch 'Fixture local-') { throw 'Demo login in service package.' }
 
@@ -88,7 +88,7 @@ try {
     if ($LASTEXITCODE) { throw 'The synthetic series failed the panel or restore rehearsal.' }
 
     Export-ArkiverZip $build 'Arkiver-ARE-win-x64' @('win-x64/Arkiver.exe','win-x64/e_sqlite3.dll',
-        'win-x64/wwwroot/app.js','manifest.xml','PILOT.md','OPERATIONS.md','New-ArkiverConfig.ps1','Test-Client.ps1','ClientChecks.ps1') '(^|/)(Arkiver\.Pilot\.|Cases/)' 0
+        'win-x64/wwwroot/app.js','manifest.xml','PILOT.md','OPERATIONS.md','New-ArkiverConfig.ps1','New-ArkiverAppRegistration.ps1','Test-Client.ps1','ClientChecks.ps1') '(^|/)(Arkiver\.Pilot\.|Cases/)' 0
     Export-ArkiverZip $pilot 'Arkiver-Pilot-win-x64' @('win-x64/Arkiver.Pilot.exe','win-x64/Arkiver.Pilot.dll',
         'win-x64/Arkiver.dll','win-x64/e_sqlite3.dll','PILOT_TOOL.md','Cases/Start.html','Cases/series.json') '(^|/)(Arkiver\.exe|Manage-Arkiver\.ps1|wwwroot/)' 12
     Export-ArkiverZip $cases 'Arkiver-Cases' @('Start.html','series.json','Resultater.csv','SHA256SUMS') '\.(exe|dll|ps1|js|bat|cmd)$' 12

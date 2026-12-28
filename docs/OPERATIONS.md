@@ -1,6 +1,6 @@
 # ARE Arkiver · drift og installasjon
 
-**Pilotkandidat 0.8.1 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
+**Pilotkandidat 0.9.0 for Windows x64.** Ingen produksjonsmiljøer er konfigurert. Bruk syntetisk e-post og en separat prosjektrot til både tilgang og gjenoppretting er kontrollert. Testene som følger kildekoden, kjører også på macOS. De bekrefter ikke kundens Windows-, Outlook- eller VPN-oppsett.
 
 ## Separat prøveverktøy
 
@@ -10,8 +10,8 @@ Kjør først den separate pakken `Arkiver-Pilot-win-x64` lokalt på Windows med 
 
 1. Kontroller SHA-256 mot filen som følger ZIP-pakken. Pakk ut i en ny, versjonert mappe som bare administratorer kan endre. Bruk PowerShell 7.4 eller nyere. Pakken inneholder .NET og SQLite. Ingen installasjon av Node.js kreves på serveren.
 2. Avklar internt DNS-navn, port og brannmur med IT. Tillat tjenesten kun fra godkjente nett og VPN. Bruk et HTTPS-sertifikat med riktig vertsnavn, gyldig kjede og privat nøkkel i `LocalMachine\My`. Planlegg fornyelse med oppdatert fingeravtrykk og omstart. Skriptene endrer ikke DNS, brannmur eller sertifikater.
-3. Opprett to separate lokale NTFS-kataloger for prosjektene og SQLite. Ikke bruk nettverksstasjoner, koblinger eller synkroniserte mapper. Eksempel på struktur under prosjektroten er `P22_1087 Eksempel\2-Prosjekteringsfase`. Systemet bruker bare eksisterende mapper. Nummeret i mappenavnet må være først, fulgt av mellomrom, bindestrek, understrek eller slutten av navnet.
-4. Test at klientene kan åpne panelet inne i Outlook, også via VPN. Tilgang til Office.js og Microsoft-pålogging må være tilgjengelig. [Lokale nettverksrestriksjoner i Edge](https://learn.microsoft.com/en-us/deployedge/ms-edge-local-network-access) kan påvirke webversjonen. Behold sikkerhetskontrollene. Dokumenter eventuelle avvik før piloten.
+3. Opprett to separate lokale NTFS-kataloger for prosjektene og SQLite. Ikke bruk nettverksstasjoner, koblinger eller synkroniserte mapper. Eksempel på struktur under prosjektroten er `P22_1087 Eksempel\2-Prosjekteringsfase`. Nummeret kan også skrives `P22-1087` eller `P22 1087`. Systemet bruker bare eksisterende mapper. Nummeret i mappenavnet må være først, fulgt av mellomrom, bindestrek, understrek eller slutten av navnet.
+4. Test at klientene kan åpne panelet inne i Outlook, også via VPN. Klientene må nå `officeapis.public.onecdn.static.microsoft` (Office.js) og `login.microsoftonline.com` over HTTPS. [Lokale nettverksrestriksjoner i Edge](https://learn.microsoft.com/en-us/deployedge/ms-edge-local-network-access) kan påvirke webversjonen. Behold sikkerhetskontrollene. Dokumenter eventuelle avvik før piloten.
 
 ## Microsoft 365 og Entra ID
 
@@ -26,11 +26,23 @@ Bruk to appregistreringer i AREs egen tenant. Registrering og tildeling gjøres 
 | Projects | Alle tre faser for hver oppført kode, f.eks. `["P22_1087"]`. Bruk `[]` når brukeren bare skal ha noen faser. |
 | PhaseAccess | Begrens tilgang per prosjekt, f.eks. `{"P22_1087":["sales","design"]}`. Bruk kun `sales`, `design` og `purchase`. Samme kode kan ikke stå i begge listene for samme bruker. |
 | MoveProjects | Valgfri liste per bruker, f.eks. `["P22_1087"]`. Utelatt eller `[]` gir ingen flytterett. Brukeren må allerede ha tilgang til minst to faser i hvert oppført prosjekt. |
+| Phases | Valgfri liste over fasemapper, f.eks. `[{"Id":"sales","Name":"1-Salsfase"}]`. Utelatt gir de tre standardmappene. `Id` lagres i registeret og brukes i PhaseAccess: små bokstaver, tall og bindestrek. `Name` er det nøyaktige mappenavnet. Et mappenavn kan endres senere når `Id` beholdes. |
+| EnforceContentPolicy | Valgfri, `false` som standard. Se «Innholdspolicy» nedenfor. |
 | NetworkRoot | Valgfri UNC-bane til den samme prosjektroten sett fra klienten, f.eks. `"\\\\filserver\\prosjekter"` i JSON. Ingen avsluttende skråstrek. Bruk `null` for tydelig merket relativ bane. Skriving skjer alltid lokalt under ProjectRoot. |
+
+**Registrering med skript.** `New-ArkiverAppRegistration.ps1` viser først hva som blir opprettet, uten innlogging og uten nettverk. Med `-Apply` oppretter det begge registreringene i Graph-økten som administratoren har åpnet, og gir samtykke bare for de oppgitte brukerne. Eksisterende registreringer endres eller slettes aldri. Skriptet er prøvd mot en etterligning av Graph, ikke mot en virkelig tenant.
+
+```powershell
+./New-ArkiverAppRegistration.ps1 -Origin $origin -UserId $pilotUser1,$pilotUser2
+Connect-MgGraph -Scopes 'Application.ReadWrite.All','DelegatedPermissionGrant.ReadWrite.All'
+$ids = ./New-ArkiverAppRegistration.ps1 -Origin $origin -UserId $pilotUser1,$pilotUser2 -Apply
+```
+
+`$ids` inneholder TenantId, ClientId og ApiId til `New-ArkiverConfig.ps1`.
 
 Kontroller samtykke for pilotgruppen. Det trengs ingen klienthemmelighet, Graph-tilgang til e-post eller Exchange-applikasjonstillatelser. Bruk [Mailbox 1.14](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/outlook/outlook-api-requirement-sets) og [NestedAppAuth 1.1](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/common/nested-app-auth-requirement-sets). Test eksport og innlogging i hver faktisk klient.
 
-**Viktig om rettigheter.** Tjenesten bruker sin egen Windows-identitet. `Grants` synkroniseres ikke med NTFS. Sammenlign listen med delings- og NTFS-rettighetene til hver deltaker for alle tre faser. Ved endringer oppdateres konfigurasjonen og tjenesten startes på nytt. Test tilbaketrekking med en tidligere kvittering. Ved krav om automatisk synkronisering må dette avklares og løses før bruk med reell e-post. Kun IT skal kunne opprette, bytte eller flytte prosjekt- og fasekataloger.
+**Viktig om rettigheter.** Tjenesten bruker sin egen Windows-identitet. `Grants` synkroniseres ikke med NTFS. Sammenlign listen med delings- og NTFS-rettighetene til hver deltaker for alle tre faser. Ved endringer oppdateres konfigurasjonen og tjenesten startes på nytt. Test tilbaketrekking med en tidligere kvittering. Ved krav om automatisk synkronisering må dette avklares og løses før bruk med reell e-post. Kun IT skal kunne opprette, bytte eller flytte prosjekt- og fasekataloger. En prosjektmappe kan få nytt navn når nummeret fortsatt står først. Kvitteringer, historikk og duplikatkontroll følger da mappen. To mapper med samme nummer sperrer prosjektet til én er fjernet.
 
 ## Registrering og kontroll
 
@@ -94,6 +106,18 @@ For å sjekke at mappen er synlig for den innloggede Windows-brukeren, legg til 
 
 Last opp **den genererte** `ARE-Outlook.xml` via [Integrated apps i Microsoft 365](https://learn.microsoft.com/en-us/office/dev/add-ins/publish/publish). Velg kun pilotgruppen. Tjenesten tilbyr også den ferdige filen på `/manifest.xml`. Ikke last opp malen som har `__ORIGIN__` i adressene. Godkjenn full utrulling først etter [pilotkontroll](PILOT.md).
 
+### Innholdspolicy
+
+Panelet sender en `Content-Security-Policy`. I pilotperioden er den fulle versjonen bare rapporterende: avvik vises i nettleserens konsoll, og ingenting blokkeres. Office.js kan trenge flere adresser i en virkelig Outlook-klient, og de kan bare finnes der. Når prøvene i alle tre klienter ikke gir avvik, sett `EnforceContentPolicy` til `true` og start tjenesten på nytt.
+
+### Samtidige forespørsler
+
+Tjenesten behandler høyst fire forespørsler per bruker samtidig. De neste 32 venter, og flere avvises med HTTP 429 og `busy`. Andre brukere påvirkes ikke.
+
+## Oppdatering til 0.9.0
+
+Ta en sikkerhetskopi med tjenesten stoppet. Registeret får et versjonsnummer og tabellen `phases` ved første oppstart. Kvitteringer og historikk beholdes. Manifestet er uendret, 1.0.7.0. Tilbakeføring til 0.8.1 med samme register er prøvd og fungerer så lenge `Phases` ikke er endret og ingen prosjektmappe har fått nytt navn. Versjon 0.8.1 kjenner ikke innstillingene `Phases` og `EnforceContentPolicy` og starter ikke hvis de står i filen. Fra 0.9.0 avviser tjenesten et register fra en nyere versjon.
+
 ## Oppdatering fra 0.2.0 til og med 0.5.0
 
 Behold datakatalogen og konfigurasjonen. Ta en sikkerhetskopi med tjenesten stoppet. Bruk samme app-ID og generer manifestet på nytt for versjon 1.0.7.0. Oppdater også manifestet for pilotgruppen etter godkjenning. [Festing av panelet i Outlook](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/pinnable-taskpane) er aktivert i lesemodus for meldinger. Brukeren velger selv om panelet skal festes. Tillatelsen er fortsatt `ReadItem`.
@@ -127,9 +151,9 @@ Etter brukerens valg av mappe henter panelet EML fra Outlook og beregner SHA-256
 | `pending` | Avvent resultatet. Ved vedvarende feil, kontroller disk, rettigheter og register. Etter omstart undersøker tjenesten begge steder uten å flytte eller slette noe. |
 | `moved` | Kun målfilen finnes med riktig kontrollsum. Kontroller kvitteringen og tilgangen i den nye fasen. |
 | `aborted` | Kun kildefilen finnes med riktig kontrollsum. Undersøk årsaken og hent en ny forhåndsvisning før et eventuelt nytt forsøk. |
-| `review` | Begge eller ingen filer, avvik i kontrollsum, endret tilgang eller uklar plassering. Stans nye forsøk. Sikre en konsistent kopi av begge mapper og registeret. Sammenlign baner og SHA-256 på kopien. Avklar tiltak og prøv gjenoppretting isolert. |
+| `review` | Begge eller ingen filer, avvik i kontrollsum, endret tilgang eller uklar plassering. Stans nye forsøk. Sikre en konsistent kopi av begge mapper og registeret. `Review` viser funnet: `both`, `neither`, `changed`, `folder`, `unreadable`, eller `source` og `target` når saken er klar til å avgjøres. Sørg for at filen med riktig SHA-256 ligger i nøyaktig én av de to mappene, og start tjenesten på nytt. Den avgjør da flyttingen selv. |
 
-Ved `pending` og `review` holdes kvitteringer og duplikatbekreftelser tilbake. `review` krever manuell oppfølging. Det finnes ingen knapp for å overstyre kontrollen. Ved tilbakeføring må du også sikre nye filer og flyttinger siden siste sikkerhetskopi. Eldre versjoner kjenner ikke til uavklarte flyttinger.
+Ved `pending` og `review` holdes kvitteringer og duplikatbekreftelser tilbake. Tjenesten undersøker `review` på nytt ved hver oppstart. Det finnes ingen knapp for å overstyre kontrollen. Ved tilbakeføring må du også sikre nye filer og flyttinger siden siste sikkerhetskopi. Eldre versjoner kjenner ikke til uavklarte flyttinger.
 
 ## Lokal diagnose
 
@@ -165,7 +189,7 @@ Tjenesten kontrollerer `review` på nytt ved hver oppstart og ved hvert nytt for
 ./Manage-Arkiver.ps1 -Action Start
 ```
 
-- `Review` leser registeret skrivebeskyttet og kan kjøres mens tjenesten går. `Finding` er `absent`, `intact`, `changed`, `folder` eller `unreadable`. `folder` betyr at prosjekt- eller fasemappen mangler, er flyttet eller er en lenke. Listen viser filnavn med avsender og emne og skal bli hos IT. `Moves` viser uavklarte flyttinger. De kan ikke frigis og følger tabellen under «Retting av feil fase».
+- `Review` leser registeret skrivebeskyttet og kan kjøres mens tjenesten går. `Finding` er `absent`, `intact`, `changed`, `folder` eller `unreadable`. `folder` betyr at prosjekt- eller fasemappen mangler, er flyttet eller er en lenke. Listen viser filnavn med avsender og emne og skal bli hos IT. `Moves` viser uavklarte flyttinger med funn. De frigis ikke, men avgjøres ved neste oppstart. Følg tabellen under «Retting av feil fase».
 - Ved `folder` og `unreadable` retter du mappen eller rettighetene først. Tjenesten avklarer da saken selv. Bruk `Release` ved `changed`.
 - `Release` krever stoppet tjeneste og undersøker mappen én gang til. Mangler filen, eller stemmer kontrollsummen, registreres det resultatet. Ellers gis det reserverte navnet opp. Operasjonen blir `failed`, hendelsen `released` skrives i `audit`, og filen blir liggende urørt. `Released` i svaret viser om navnet ble gitt opp.
 - Sikre den avvikende filen og flytt den ut av fasemappen etter avtale med ARE. Kontrollen av sikkerhetskopier melder ellers `untracked_eml`. Be deretter brukeren lagre e-posten på nytt.
@@ -180,7 +204,8 @@ Tjenesten kontrollerer `review` på nytt ved hver oppstart og ved hvert nytt for
 - Vent ved `receiving`. Ved `failed` har overføringen stoppet før arkivering. Det gjelder også når omdøpingen til det endelige filnavnet ikke lyktes. Et nytt forsøk trenger ny ID. Ved ukjent status må mappen kontrolleres før ny lagring. Bare `ready` og `duplicate` med bekreftet fil gir kvittering. «Kopier mappebane» viser den faktiske mappen. Hvis kopiering er sperret kan brukeren kopiere den markerte teksten manuelt.
 - Panelet venter på opplastingen i to minutter pluss ett sekund per 32 KiB, omtrent 15 minutter for 25 MiB. Fra 5 MB ber panelet brukeren holde det åpent. Kontroller at brannmur, VPN eller omvendt proxy ikke bryter lange forespørsler tidligere.
 - Ved feil skriver tjenesten operasjons-ID, trinn, unntakstype, feilkode og metode i loggen, for eksempel `Retrying rename for <ID>: IOException 0x80070020 at Archive.Save`. Loggen inneholder ikke filnavn, avsender eller emne.
-- Stopp tjenesten for en konsistent sikkerhetskopi av datakatalogen, konfigurasjon og prosjektfiler. Oppbevar filene samlet med versjonsnummer. Test gjenoppretting på en isolert kopi med samme relative struktur. Registrer SHA-256 for den lukkede filen `arkiver.sqlite` separat. Før gjenoppstart kjører IT `--audit-copy` fra pilotpakken mot en isolert lokal kopi av testarkivet med kontrollsummen fra sikkerhetskopieringen. Se `PILOT_TOOL.md` i den pakken. Undersøk alle avvik uten å overskrive originalen. Prøv deretter gjenoppretting i et eget testmiljø. Åpne kvitteringene og sjekk at en gjentatt lagring ikke oppretter en ny fil.
+- Daglig kopi kan tas mens tjenesten går. Kopier registeret først og prosjektfilene etterpå: `./Manage-Arkiver.ps1 -Action Backup -Config $config -OutputFolder 'E:\Backup\Arkiver-2026-12-28'`. Mappen må være ny. Svaret inneholder SHA-256 for kopien, som registreres separat. Hver kvittering i kopien har da sin fil. E-post som arkiveres etterpå meldes som `untracked_eml`. En flytting mellom de to kopieringene gir avvik for den filen.
+- Stopp tjenesten når du trenger en helt samtidig sikkerhetskopi av datakatalogen, konfigurasjon og prosjektfiler, for eksempel før en oppdatering. Oppbevar filene samlet med versjonsnummer. Test gjenoppretting på en isolert kopi med samme relative struktur. Registrer SHA-256 for den lukkede filen `arkiver.sqlite` separat. Før gjenoppstart kjører IT `--audit-copy` fra pilotpakken mot en isolert lokal kopi av testarkivet med kontrollsummen fra sikkerhetskopieringen. Se `PILOT_TOOL.md` i den pakken. Undersøk alle avvik uten å overskrive originalen. Prøv deretter gjenoppretting i et eget testmiljø. Åpne kvitteringene og sjekk at en gjentatt lagring ikke oppretter en ny fil.
 
 ## Stopp og tilbakeføring
 

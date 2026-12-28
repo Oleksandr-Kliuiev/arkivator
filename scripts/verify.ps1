@@ -24,6 +24,7 @@ try {
     Assert-NativeSuccess 'Server tests'
     & (Join-Path $PSScriptRoot 'check-client.ps1')
     & (Join-Path $PSScriptRoot 'check-config.ps1')
+    & (Join-Path $PSScriptRoot 'check-registration.ps1')
     $isolated = dotnet pilot/bin/Release/net10.0/Arkiver.Pilot.dll --self-test
     Assert-NativeSuccess 'Isolated pilot test'
     $summary = $isolated | ConvertFrom-Json

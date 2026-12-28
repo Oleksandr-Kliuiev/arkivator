@@ -1,4 +1,4 @@
-# Arkiver 0.8.1 · verktøy for prøvekjøring
+# Arkiver 0.9.0 · verktøy for prøvekjøring
 
 Verktøyet kjører lokalt uten installasjon av tjenesten. Det åpner ingen nettverksport, bruker ingen Microsoft-konto og sender ingen meldinger. Bruk kun syntetiske data. Bruk samme utgivelse av tjeneste og pilotverktøy.
 
@@ -72,7 +72,7 @@ $LASTEXITCODE
 
 Første argument er **hele prosjektroten**. Andre argument er mappen som inneholder `arkiver.sqlite`. Det siste argumentet er valgfritt. Uten en uavhengig kontrollsum er `ReferenceMatched` tomt. Da kan verktøyet bare bekrefte indre samsvar. En eldre, komplett kopi kan også være konsistent.
 
-Kontrollen åpner registeret skrivebeskyttet og sjekker SQLite, operasjoner, duplikater, flyttinger og kvitteringer. Den leser EML-filer direkte i de tre kjente fasemappene i hver gjenkjent prosjektmappe. Hver registrert original kontrolleres én gang med SHA-256. Andre undermapper, tilgangsregler og konfigurasjonsfiler ligger utenfor kontrollen. Et aktivt register, journalfiler og WAL-format avvises. Det gjøres ingen automatisk reparasjon.
+Kontrollen åpner registeret skrivebeskyttet og sjekker SQLite, operasjoner, duplikater, flyttinger og kvitteringer. Den leser EML-filer direkte i fasemappene som registeret kjenner, i hver gjenkjent prosjektmappe. Et register fra før 0.9.0 har alltid de tre standardmappene. En prosjektmappe med nytt navn godtas når nummeret er det samme. Hver registrert original kontrolleres én gang med SHA-256. Andre undermapper, tilgangsregler og konfigurasjonsfiler ligger utenfor kontrollen. Et aktivt register, journalfiler og WAL-format avvises. Det gjøres ingen automatisk reparasjon.
 
 | Felt eller kode | Tolkning |
 | --- | --- |
@@ -82,5 +82,7 @@ Kontrollen åpner registeret skrivebeskyttet og sjekker SQLite, operasjoner, dup
 | `hash_mismatch`, `missing_eml`, `untracked_eml` | Undersøk endrede, manglende eller uregistrerte filer. Også manuelt lagrede EML-filer utløser avvik. Behold alle originaler. |
 | `unresolved_operation`, `unresolved_move`, `unfinished_part`, `invalid_event` | Behold kopien uendret. Undersøk avbrutte operasjoner og journalen i en separat gjenopprettingstest. |
 | `IssueCount`, `Counts`, `Examples` | Alle avvik telles. Inntil 50 eksempler viser kode og eventuell ID. Rapporten inneholder ingen emner, avsenderadresser, filnavn eller stier. |
+
+En kopi tatt med `Manage-Arkiver.ps1 -Action Backup` mens tjenesten går, kontrolleres på samme måte. `Sha256` i svaret fra kommandoen er referansen. E-post som ble arkivert etter kopien, vises som `untracked_eml`.
 
 Åpne kvitteringer etter gjenoppretting i et eget testmiljø. Kontroller også tjenestekonto, NTFS, rettigheter og klienter før bruk. Behold sikkerhetskopien urørt.

@@ -151,7 +151,7 @@ public sealed class BackupAuditTests : Fixture
     [Fact]
     public async Task NeverFollowsLinkedMailOrPhaseDirectories()
     {
-        if (OperatingSystem.IsWindows()) return; // Creating links can require extra privileges.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating links can require extra privileges.");
         await Save(Mail());
         Snapshot();
         var path = Assert.Single(Files());

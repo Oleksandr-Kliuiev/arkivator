@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 namespace Arkiver.Tests;
 
@@ -149,6 +151,33 @@ public sealed class CorrectionTests : Fixture
             op.Move(Bob, Guid.NewGuid(), old, Ct))).Code);
         Assert.Equal(Phase, Db.Get(id)!.Phase);
         Assert.Single(Files());
+    }
+
+    [Fact]
+    public async Task FoldersWithDifferentWindowsRightsBlockTheMove()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("NTFS rights exist on Windows only.");
+            return;
+        }
+        var op = Operator();
+        var id = (await Save(Mail())).Id;
+        var request = To(await op.PreviewMove(Bob, id, Ct));
+        var folder = new DirectoryInfo(Path.Combine(ProjectDir, "2-Prosjekteringsfase"));
+        var rule = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinGuestsSid, null), FileSystemRights.Read,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Deny);
+        var rights = folder.GetAccessControl(AccessControlSections.Access);
+        rights.AddAccessRule(rule);
+        folder.SetAccessControl(rights);
+        Assert.Equal("acl_mismatch", (await Assert.ThrowsAsync<ArchiveProblem>(() =>
+            op.Move(Bob, Guid.NewGuid(), request, Ct))).Code);
+        Assert.Equal("1-Salsfase", (await op.Status(Alice, id, Ct)).PhaseName);
+        Assert.Empty(folder.GetFiles());
+        rights = folder.GetAccessControl(AccessControlSections.Access);
+        rights.RemoveAccessRule(rule);
+        folder.SetAccessControl(rights);
+        Assert.Equal("moved", (await op.Move(Bob, Guid.NewGuid(), request, Ct)).State);
     }
 
     [Theory]

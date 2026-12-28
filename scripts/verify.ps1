@@ -35,6 +35,9 @@ try {
     Assert-NativeSuccess 'Duplicate detection, history and corrections over loopback HTTP'
     node addin/tests/rehearse.mjs --check-only
     Assert-NativeSuccess 'Outlook panel simulation and isolated restore'
+    # Uses the installed Chrome or Edge. Says so and goes on when there is none, except in CI.
+    node addin/tests/browser.mjs
+    Assert-NativeSuccess 'Production panel in a real browser'
     $errors = @()
     foreach ($file in (Get-ChildItem -Path scripts,deploy -Filter '*.ps1')) {
         $parseErrors = $null

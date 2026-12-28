@@ -77,3 +77,10 @@ jobs:
       # (no -O, no PYTHONOPTIMIZE).
       - name: Interruption and recovery check
         run: python scripts/check-interruption.py
+
+      # The shipped scripts and program under the Windows service manager: registration,
+      # certificate, start, restart after a crash, backup, review, release and removal.
+      # Changes the machine (service, hosts file, trusted certificate), so only on a runner.
+      - name: Install and operate the Windows service
+        if: runner.os == 'Windows'
+        run: pwsh -NoProfile -File scripts/windows/Test-Installation.ps1

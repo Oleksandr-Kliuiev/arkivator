@@ -1,4 +1,7 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Arkiver.Pilot;
 using Microsoft.Extensions.Logging;
@@ -11,12 +14,41 @@ public sealed class RenameFailureTests : Fixture
     static CancellationToken Ct => TestContext.Current.CancellationToken;
     string Folder => Path.Combine(ProjectDir, "1-Salsfase");
 
-    // A folder without write access refuses the rename, as a held file does on Windows.
+    // A folder without write access refuses the rename. On Windows the same refusal comes from
+    // the right to delete, on the file and through its folder: a rename needs one of them.
     static void Allow(string folder, bool writing)
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows())
+        {
+            Refuse(new DirectoryInfo(folder), FileSystemRights.DeleteSubdirectoriesAndFiles, !writing);
+            foreach (var part in new DirectoryInfo(folder).GetFiles("*.part")) Refuse(part, FileSystemRights.Delete, !writing);
+            return;
+        }
         File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute |
             (writing ? UnixFileMode.UserWrite : UnixFileMode.None));
+    }
+
+    [SupportedOSPlatform("windows")]
+    static void Refuse(FileSystemInfo item, FileSystemRights right, bool refuse)
+    {
+        var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, right, AccessControlType.Deny);
+        void Change(FileSystemSecurity rules)
+        {
+            if (refuse) rules.AddAccessRule(rule);
+            else rules.RemoveAccessRule(rule);
+        }
+        if (item is DirectoryInfo folder)
+        {
+            var rules = folder.GetAccessControl(AccessControlSections.Access);
+            Change(rules);
+            folder.SetAccessControl(rules);
+        }
+        else if (item is FileInfo file)
+        {
+            var rules = file.GetAccessControl(AccessControlSections.Access);
+            Change(rules);
+            file.SetAccessControl(rules);
+        }
     }
 
     sealed class Captured(Action<string> seen) : ILogger<Archive>
@@ -65,7 +97,6 @@ public sealed class RenameFailureTests : Fixture
     [Fact]
     public async Task ShortLockOnTheNewFileIsRetriedAndTheMailIsArchived()
     {
-        if (OperatingSystem.IsWindows()) return; // Needs a held file there. See Allow.
         var messages = new List<string>();
         var store = new Archive(S, Catalog, Db, new Captured(text =>
         {
@@ -86,7 +117,6 @@ public sealed class RenameFailureTests : Fixture
     [Fact]
     public async Task RenameThatNeverSucceedsIsAFailedUploadAndBlocksNobody()
     {
-        if (OperatingSystem.IsWindows()) return;
         var messages = new List<string>();
         var store = new Archive(S, Catalog, Db, new Captured(messages.Add));
         var id = Guid.NewGuid();
